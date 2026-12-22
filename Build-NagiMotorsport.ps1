@@ -1,0 +1,68 @@
+[CmdletBinding()]
+param(
+    [switch]$SkipRestore,
+    [switch]$SkipTests
+)
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+
+$dotnet = Join-Path $root '.tools/dotnet/dotnet.exe'
+if (Test-Path -LiteralPath $dotnet) {
+    $env:DOTNET_ROOT = Split-Path -Parent $dotnet
+    $env:PATH = "$env:DOTNET_ROOT;$env:PATH"
+} else {
+    $cmd = Get-Command dotnet -ErrorAction SilentlyContinue
+    if (-not $cmd) { throw 'Install .NET 10 SDK (see global.json) before building.' }
+    $dotnet = $cmd.Source
+}
+$npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue)?.Source
+if (-not $npm) { $npm = (Get-Command npm -ErrorAction SilentlyContinue)?.Source }
+if (-not $npm) { throw 'Install Node.js 22+ and npm before building the web client.' }
+
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
+$env:DOTNET_NOLOGO = '1'
+if (Test-Path -LiteralPath (Join-Path $root '.local/nuget')) {
+    $env:DOTNET_CLI_HOME = Join-Path $root '.local/cli'
+    $env:NUGET_PACKAGES = Join-Path $root '.local/nuget'
+    $env:NUGET_HTTP_CACHE_PATH = Join-Path $root '.local/nuget-http'
+}
+if (Test-Path -LiteralPath (Join-Path $root '.local/npm-cache')) {
+    $env:npm_config_cache = Join-Path $root '.local/npm-cache'
+}
+
+Push-Location -LiteralPath $root
+try {
+    $webDir = Join-Path $root 'src/Web'
+    if (-not $SkipRestore -and -not (Test-Path -LiteralPath (Join-Path $webDir 'node_modules'))) {
+        Write-Host '[1/3] Installing web dependencies...'
+        & $npm ci --prefix src/Web --ignore-scripts --no-fund --no-audit
+        if ($LASTEXITCODE) { throw 'Web dependency installation failed.' }
+    }
+
+    Write-Host '[2/3] Building web client...'
+    & $npm --prefix src/Web run build
+    if ($LASTEXITCODE) { throw 'Web build failed.' }
+
+    Write-Host '[3/3] Building Nagi Motorsport server...'
+    if (-not $SkipRestore) {
+        & $dotnet restore src/Server/Server.csproj --locked-mode
+        if ($LASTEXITCODE) { throw '.NET restore failed.' }
+    }
+    & $dotnet build src/Server/Server.csproj -c Release --no-restore
+    if ($LASTEXITCODE) { throw '.NET server build failed.' }
+
+    if (-not $SkipTests) {
+        Write-Host '[Verify] Running core automated checks...'
+        if (-not $SkipRestore) {
+            & $dotnet restore tests/Checks/Checks.csproj --locked-mode
+            if ($LASTEXITCODE) { throw 'Test restore failed.' }
+        }
+        & $dotnet run --project tests/Checks -c Release --no-restore
+        if ($LASTEXITCODE) { throw 'Automated checks failed.' }
+    }
+
+    Write-Host 'Build completed: src/Server/bin/Release/net10.0/NagiMotorsport.dll'
+} finally {
+    Pop-Location
+}
