@@ -90,6 +90,8 @@ Run("Monotonic sampling ceiling and no catch-up", () =>
     Is(t.NowUs - after >= 16000, "catch-up burst");
 });
 
+LapChecks.All();
+StorageChecks.All();
 if (OperatingSystem.IsWindows()) Run("Windows read-only mappings and independent page cadence", TestPages);
 Console.WriteLine($"{Passed} checks passed.");
 

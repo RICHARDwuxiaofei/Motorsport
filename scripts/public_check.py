@@ -1,5 +1,6 @@
 """Fail closed on private files, unexpected binaries and personal metadata."""
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,7 @@ RULES = {key: re.compile(value) for key, value in RULES.items()}
 NOREPLY = re.compile(r"^[\w.+-]+@users\.noreply\.github\.com$")
 errors = set()
 seen = set()
+objects = {}
 
 
 def git(*args):
@@ -51,7 +53,7 @@ def inspect(path, oid, mode, approved):
     if not image and path not in FIXED and (PRIVATE.search(path) or path.rsplit(".", 1)[-1] not in TEXT):
         errors.add(f"{path} (not on public source allowlist)")
         return
-    data = git("cat-file", "blob", oid)
+    data = objects[oid]
     if image:
         if (not data.startswith(b"\x89PNG\r\n\x1a\n") or
                 hashlib.sha256(data).hexdigest() != approved.get(path) or
@@ -84,8 +86,22 @@ def tree(ref):
             fields, path = row.split(b"\t", 1)
             mode, _, oid = fields.decode().split()
             entries[path.decode()] = (oid, mode)
+    missing = {oid for oid, mode in entries.values() if oid not in objects and mode in ("100644", "100755")}
+    if missing:
+        request = ("\n".join(sorted(missing)) + "\n").encode()
+        headers = subprocess.check_output(["git", "cat-file", "--batch-check"], input=request)
+        if any(int(h.split()[2]) > 3_000_000 for h in headers.splitlines()):
+            raise SystemExit("Unexpected large file. Review staged source sizes.")
+        stream = io.BytesIO(subprocess.check_output(["git", "cat-file", "--batch"], input=request))
+        for oid in sorted(missing):
+            actual, kind, size = stream.readline().decode().split()
+            if actual != oid or kind != "blob":
+                raise SystemExit("Invalid source object")
+            objects[oid] = stream.read(int(size))
+            if stream.read(1) != b"\n":
+                raise SystemExit("Incomplete source scan")
     manifest = entries.get("docs/screenshots/reviewed.json")
-    approved = json.loads(git("cat-file", "blob", manifest[0])) if manifest else {}
+    approved = json.loads(objects[manifest[0]]) if manifest else {}
     for path, (oid, mode) in entries.items():
         inspect(path, oid, mode, approved)
     if any(path.endswith(("package-lock.json", "packages.lock.json")) for path in entries):
