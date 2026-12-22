@@ -1,7 +1,148 @@
 # Nagi Motorsport
 
-本地模拟赛车遥测工作站。首个目标为 Assetto Corsa EVO 的实时驾驶、训练记录与独立直播画面。
+**Nagi Motorsport** is a local-first sim racing telemetry workstation built for Windows x64. It focuses on **Assetto Corsa EVO (P0)** with additional support for **Assetto Corsa (P1)**, **DiRT Rally / DiRT Rally 2.0 / DiRT 4 (P2)**, and an optional **SimHub Bridge** plugin.
 
-开发中的 v0.1.0 首先支持 Windows x64。默认普通练习，正式 Nürburgring GP GT3 千圈挑战需要手动开启。项目不向外部上传驾驶数据。
+- **Local-only telemetry**: zero cloud upload, zero telemetry phone-home, strict separation between personal runtime data and public source code.
+- **Bounded 60 Hz acquisition**: monotonic sampling clock capped at 60 Hz, read-only Windows shared memory (`OpenExisting`), non-blocking capture thread, bounded backpressure queue, and crash-recoverable storage.
+- **Three-tier storage (L0 / L1 / L2)**: Brotli-compressed raw snapshots with SHA-256 checksums (`.nagi`), typed columnar Parquet files, and SQLite WAL indexes with integrity verification and re-parsing.
+- **Manual 1000-lap GT3 challenge**: isolated from ordinary practice, Demo, and Replay modes. Only manually armed, game-confirmed valid Assetto Corsa EVO Nürburgring GP GT3 laps are credited.
+- **Engineering workstation UI & transparent OBS Overlay**: dual-screen dark telemetry dashboard, independent GridStack.js drag-and-resize layout editors for driver and broadcast views, historical lap analysis, and an isolated read-only transparent overlay for OBS / Bilibili Live.
 
-开发与提交前检查见 [CONTRIBUTING.md](CONTRIBUTING.md)。项目尚未指定开源许可证。
+> **Status (`v0.1.0` development)**: End-to-end capture service, storage, UI, layout editors, history/lap analysis, challenge tracker, and automated synthetic/browser test suites are implemented. Live in-car validation against Assetto Corsa EVO `0.10.2` is documented in [docs/real-game-verification.md](docs/real-game-verification.md).
+
+---
+
+## Quick Start (Windows x64)
+
+### Prerequisites
+
+- Windows 10 / 11 x64
+- [.NET 10 SDK](global.json) (or project-local SDK under `.tools/dotnet`)
+- Node.js 22+ and npm (for building the React / Vite frontend)
+- *(Optional)* .NET Framework 4.8 Developer Pack + local SimHub installation, only if building the optional SimHub Bridge
+
+### One-Click Start & Stop
+
+Run PowerShell in the repository root. `Start-NagiMotorsport.ps1` automatically builds the frontend and server on first run, starts the background service, waits until ready, and opens the dashboard:
+
+```powershell
+# Start real Practice mode (waits for Assetto Corsa EVO / AC / DiRT / SimHub)
+.\Start-NagiMotorsport.ps1
+
+# Open the dashboard in a clean frameless app window (ideal for a second monitor)
+.\Start-NagiMotorsport.ps1 -AppWindow
+
+# Start isolated synthetic DEMO mode (never writes to Practice or Challenge data)
+.\Start-NagiMotorsport.ps1 -Demo
+
+# Replay a previously recorded L0 .nagi chunk or session folder (isolated Replay mode)
+.\Start-NagiMotorsport.ps1 -Replay .\path\to\session-or-chunk.nagi
+
+# Gracefully flush storage and stop the background server
+.\Stop-NagiMotorsport.ps1
+```
+
+### Reproducible Build & Automated Verification
+
+```powershell
+# Build web client, build .NET server, and run core automated checks
+.\Build-NagiMotorsport.ps1
+
+# Run full service integration suite (WebSocket isolation, exports, verify/reparse, crash recovery)
+node tests/service.mjs
+
+# Run Playwright browser E2E suite (dashboard, editors, history, challenge, overlay, reconnect)
+npm --prefix src/Web run test:e2e
+```
+
+---
+
+## Pages & Routes
+
+| Route | Purpose |
+| --- | --- |
+| `/dashboard` | Live driver telemetry workstation (fullscreen supported, 2560×1440 / 1920×1080 / 1366×768) |
+| `/editor` | Driver layout editor (GridStack 24×24 drag/resize, presets, undo/redo, lock, JSON import/export) |
+| `/overlay` | Standalone transparent OBS Browser Source (`1920×1080`, redacted spectator fields only) |
+| `/overlay/editor` | Independent broadcast overlay layout editor (does not affect driver layouts) |
+| `/history` | Session archive with date, game, car, and track filters |
+| `/history/session/:id` | Session overview curve, valid/invalid/pending laps, events, CSV/Parquet/L0 export, integrity verify & reparse |
+| `/history/lap/:id` | Single-lap telemetry curve, channel/unit toggles, and driven world-coordinate path |
+| `/challenge` | Nürburgring GP GT3 1000-lap official challenge progress, rules, and manual arm/pause controls |
+| `/settings` | Read-only runtime parameters, OBS setup helper, privacy boundaries, and third-party notices |
+| `/debug` | Live acquisition diagnostics (poll/unique/physics/graphics Hz, page sizes, queue depth, hardware, Demo/Replay controls) |
+
+---
+
+## Configuration & Optional LAN Broadcast
+
+Runtime settings live in an untracked local file `config/config.json` (copy from [config/config.example.json](config/config.example.json)) and may be overridden via environment variables (see [.env.example](.env.example)):
+
+```json
+{
+  "dataDirectory": "data",
+  "port": 5279,
+  "sampleHz": 60,
+  "simHub": true,
+  "dirtGame": null,
+  "dirtPort": 20777,
+  "lan": {
+    "enabled": false,
+    "bindAddress": null,
+    "viewerAddress": null,
+    "port": 5280
+  }
+}
+```
+
+### OBS / Bilibili Live Browser Source Setup
+
+1. Add a **Browser Source** in OBS Studio or Bilibili Live.
+2. Set **URL** to `http://127.0.0.1:5279/overlay` (for single-PC streaming).
+3. Set **Width** `1920`, **Height** `1080`, and **FPS** `60` (or `30`).
+4. No custom CSS is needed — `/overlay` enforces a transparent background (`rgba(0, 0, 0, 0)`), no scrollbars, and zero editor controls.
+5. Changes saved in `/overlay/editor` sync automatically to open Browser Sources over WebSocket.
+
+### Dual-PC LAN Streaming (Opt-In)
+
+LAN access is **disabled by default**. To display `/overlay` on a dedicated streaming laptop over your private LAN:
+
+1. In local `config/config.json`, set `"lan": { "enabled": true, "bindAddress": "<HOST_LAN_IP>", "viewerAddress": "<VIEWER_LAN_IP>", "port": 5280 }`.
+2. Both addresses must be distinct private RFC 1918 IPv4 addresses, and the viewer port must differ from the local management port.
+3. The viewer listener strictly admits **only** read-only `GET /overlay`, `/assets/*`, `/api/viewer/layout`, and `/ws/overlay` from the exact configured `viewerAddress`. Management APIs, history, diagnostics, driver settings, and raw telemetry remain bound exclusively to `127.0.0.1:5279`.
+
+---
+
+## Optional SimHub Bridge
+
+Direct shared memory is the primary source for Assetto Corsa EVO and Assetto Corsa. SimHub is completely optional and acts as a secondary field supplement (e.g. sector splits when absent from direct pages) or fallback bridge for supported titles:
+
+```powershell
+# Verify compilation against a local SimHub installation without modifying it
+.\Install-SimHubBridge.ps1 -BuildOnly -SimHubDir "<PATH_TO_SIMHUB>"
+
+# Build and install Nagi.Motorsport.Plugin.dll into SimHub (close SimHub first)
+.\Install-SimHubBridge.ps1 -SimHubDir "<PATH_TO_SIMHUB>"
+
+# Remove the bridge plugin (backs up removed DLL into .local/bridge-backups)
+.\Install-SimHubBridge.ps1 -Uninstall -SimHubDir "<PATH_TO_SIMHUB>"
+```
+
+---
+
+## Documentation
+
+- [Architecture & Data Flow](docs/architecture.md)
+- [Per-Game Telemetry Field Support Matrix](docs/telemetry-matrix.md)
+- [Real-Game Verification Guide & Known Boundaries](docs/real-game-verification.md)
+- [Telemetry Source Research & Open-Source Assessment](docs/research/telemetry-sources.md)
+- [Third-Party Dependencies & License Inventory](docs/dependencies.md)
+- [Contributing & Public Repository Security Checks](CONTRIBUTING.md)
+- [Changelog](CHANGELOG.md)
+
+---
+
+## Privacy, Security & License
+
+- **Privacy**: Local configs (`config/config.json`, `.env`), raw telemetry (`data/`), databases, recordings, logs, and local tools are excluded by `.gitignore` and enforced by `.githooks` + `scripts/public_check.py` + Gitleaks.
+- **License**: No project license has been selected yet by the maintainer. Do not assume redistribution rights beyond inspecting the public repository until a license file is explicitly added. Third-party runtime notices are tracked in [docs/dependencies.md](docs/dependencies.md) and served locally at `/notices`.

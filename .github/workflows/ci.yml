@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: "false"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install verified Gitleaks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path .tools/gitleaks -Force | Out-Null
+          $zip = '.tools/gitleaks_8.30.1_windows_x64.zip'
+          Invoke-WebRequest -Uri 'https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip' -OutFile $zip
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+          if ($hash -ne 'd29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e') {
+            throw "Unexpected Gitleaks SHA-256: $hash"
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath .tools/gitleaks -Force
+          .tools/gitleaks/gitleaks.exe version
+
+      - name: Run public repository privacy and history check
+        shell: pwsh
+        run: python scripts/public_check.py history
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: src/Web/package-lock.json
+
+      - name: Install and build web client
+        shell: pwsh
+        run: |
+          npm ci --prefix src/Web --ignore-scripts --no-fund --no-audit
+          npm --prefix src/Web run build
+
+      - name: Build .NET server and run core checks
+        shell: pwsh
+        run: |
+          dotnet restore src/Server/Server.csproj --locked-mode
+          dotnet build src/Server/Server.csproj -c Release --no-restore
+          dotnet restore tests/Checks/Checks.csproj --locked-mode
+          dotnet run --project tests/Checks -c Release --no-restore
+
+      - name: Run service integration tests
+        shell: pwsh
+        run: node tests/service.mjs
