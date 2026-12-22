@@ -70,17 +70,37 @@ public static class Kunos
         var predicted = g.Int(192, 1, 86400000);
         var timed = current is > 0;
         var hp = g.Float(84, 0, 1);
+        var physSteer = p.Float(24, -40, 40);
+        var steerDeg = g.Int(156, -1800, 1800);
+        double? steer = steerDeg is not null and not 0 ? steerDeg
+            : steerDeg == 0 && (physSteer == null || Math.Abs(physSteer.Value) < 0.01) ? 0
+            : sample.Steer;
+        double? steerInput = g.Float(92, -1, 1) ?? (physSteer is >= -1.01 and <= 1.01 ? physSteer : null);
+        double?[]? EvoTyres(int fieldOffset, double min, double max)
+        {
+            if (g.Size < 1244) return null;
+            var a = new double?[4];
+            for (int i = 0; i < 4; i++) a[i] = g.Float(220 + i * 256 + fieldOffset, min, max);
+            return a.All(v => v is null or 0) ? null : a;
+        }
         return sample with
         {
             PlayerControlled = own == false || sample.PlayerControlled == false ? false :
                 own == true && sample.PlayerControlled == true ? true : null,
-            Handbrake = hp, SteeringInput = g.Float(92, -1, 1),
+            Handbrake = hp, Steer = steer, SteeringInput = steerInput,
+            Pressure = sample.Pressure ?? EvoTyres(8, 0, 200),
+            TyreCore = sample.TyreCore ?? EvoTyres(12, -80, 500),
+            BrakeTemp = sample.BrakeTemp ?? EvoTyres(16, -80, 2400),
+            TyreInside = sample.TyreInside ?? EvoTyres(24, -80, 500),
+            TyreMiddle = sample.TyreMiddle ?? EvoTyres(28, -80, 500),
+            TyreOutside = sample.TyreOutside ?? EvoTyres(32, -80, 500),
             MaxRpm = p.Int(588, 100, 50000), SlipRatio = p.Floats(640), SlipAngleRad = p.Floats(656),
             TcActive = p.Flag(672), AbsActive = p.Flag(676),
             SuspensionDamage = p.Floats(680), TyreSurface = p.Floats(696, 4, -80, 500, true),
-            Coolant = p.Float(712, 1, 300), BrakeTorque = p.Floats(716),
-            PadLife = p.Floats(740, allZeroMissing: true), DiscLife = p.Floats(756, allZeroMissing: true),
+            Coolant = p.Float(712, 1, 300) ?? g.Byte(116, 200),
             FuelPressure = g.Float(112, 0.01, 1000), BatteryVoltage = g.Float(1472, 0.01, 2000),
+            BrakeTorque = p.Floats(716),
+            PadLife = p.Floats(740, allZeroMissing: true), DiscLife = p.Floats(756, allZeroMissing: true),
             Fuel = sample.Fuel is > 0 ? sample.Fuel : g.Float(196, 0, 2000) ?? sample.Fuel,
             Progress = g.Float(1244, 0, 1), Location = VehiclePosition(p, g, own),
             FuelPerLap = g.Float(1460, 0.001, 1000), FuelLaps = g.Float(1464, 0.001, 10000),
@@ -102,8 +122,13 @@ public static class Kunos
         var track = s.Text(136, 33);
         var layout = s.Text(169, 33);
         var protocol = s.Text(0, 15);
+        var sessionType = s.Text(36, 33) ?? g.Text(2476, 33) ?? s.Int(32) switch
+        {
+            0 => "Time Attack", 1 => "Race", 2 => "Hot Stint", 3 => "Cruise", _ => null
+        };
+        var length = s.Float(204, 100, 200000) ?? (g.Float(2560, 0.1, 200) is double km ? km * 1000 : null);
         return new(Wire.Evo, s.Text(15, 15), protocol, g.Text(3086, 33), track, layout,
-            s.Text(36, 33), $"{s.Int(32)}/{s.Byte(69)}/{s.Byte(70)}", s.Float(204, 100, 200000),
+            sessionType, $"{s.Int(32)}/{s.Byte(69)}/{s.Byte(70)}", length,
             track?.Contains("freeroam", StringComparison.OrdinalIgnoreCase) == true ||
             layout?.Contains("freeroam", StringComparison.OrdinalIgnoreCase) == true);
     }

@@ -22,8 +22,8 @@ Every missing or unavailable field is stored as `null` and rendered as `N/A`. Na
 | `Brake` | `0..1` | Direct | Direct | Direct | Bridge |
 | `Clutch` | `0..1` | Direct | Direct | Direct | Bridge |
 | `Handbrake` | `0..1` | Direct | N/A | N/A | Bridge |
-| `Steer` | `deg` | Direct | Direct | N/A | Bridge |
-| `SteeringInput` | `-1..1` | Direct | N/A | Direct | Bridge |
+| `Steer` | `deg` | Direct (`steer_degrees` at 156 -> physics fallback) | Direct | N/A | Bridge |
+| `SteeringInput` | `-1..1` | Direct (`steering_percent` -> physics fallback) | N/A | Direct | Bridge |
 | `Gear` | `-1=R, 0=N, 1+` | Direct | Direct | Direct | Bridge |
 
 ## 2. Vehicle Dynamics
@@ -55,12 +55,12 @@ Every missing or unavailable field is stored as `null` and rendered as `N/A`. Na
 
 | Field (`Sample`) | Unit | AC EVO (Direct) | AC (Direct) | DiRT 4 / DR / DR2 (UDP/3) | SimHub Bridge |
 | --- | --- | --- | --- | --- | --- |
-| `Pressure` `[4]` | `psi` | Direct / Supplement | Direct / Supplement | N/A | Bridge (converted to psi) |
-| `TyreCore` `[4]` | `°C` | Direct / Supplement | Direct / Supplement | N/A | Bridge (converted to °C) |
+| `Pressure` `[4]` | `psi` | Direct (physics -> `SMEvoTyreState` fallback) / Supplement | Direct / Supplement | N/A | Bridge (converted to psi) |
+| `TyreCore` `[4]` | `°C` | Direct (physics -> `SMEvoTyreState` fallback) / Supplement | Direct / Supplement | N/A | Bridge (converted to °C) |
 | `TyreSurface` `[4]` | `°C` | Direct | N/A | N/A | N/A |
-| `TyreInside/Middle/Outside` `[4]` | `°C` | Direct | Direct | N/A | N/A |
+| `TyreInside/Middle/Outside` `[4]` | `°C` | Direct (physics -> `SMEvoTyreState` fallback) | Direct | N/A | N/A |
 | `Wear` `[4]` | game unit | Direct / Supplement (all-zero -> `null`) | Direct / Supplement | N/A | Bridge |
-| `BrakeTemp` `[4]` | `°C` | Direct / Supplement | Direct / Supplement | Direct | Bridge |
+| `BrakeTemp` `[4]` | `°C` | Direct (physics -> `SMEvoTyreState` fallback) / Supplement | Direct / Supplement | Direct | Bridge |
 | `BrakeTorque` / `PadLife` / `DiscLife` `[4]` | `Nm` / `0..1` | Direct | N/A | N/A | N/A |
 | `Fuel` / `FuelCapacity` | `L` | Direct / Supplement | Direct / Supplement | N/A | Bridge (litres only) |
 | `FuelPerLap` / `FuelLaps` | `L` / laps | Direct | N/A | N/A | N/A |

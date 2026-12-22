@@ -47,7 +47,7 @@ internal sealed partial class Streaming(Live live, Options options, LayoutStore 
         return new
         {
             type = "drive", options.Mode, o.Phase, lap, o.Sequence, o.Source, live.Recording, live.Storage.Splits,
-            time = o.Arrived, sessionId = live.Storage.Run?.Id,
+            time = o.MonoUs / 1000d, sessionId = live.Storage.Run?.Id,
             data = s == null ? null : new
             {
                 s.Speed, s.Gear, s.Rpm, s.MaxRpm, s.Throttle, s.Brake, s.Clutch, s.Handbrake, s.CurrentMs,

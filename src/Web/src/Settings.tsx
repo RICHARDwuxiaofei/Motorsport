@@ -10,15 +10,16 @@ import type { Config } from './types'
 
 export function Settings() {
   const cfg = useData<Config>('settings')
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState('')
   const c = cfg.data
   const overlayUrl = `http://127.0.0.1:${c?.port ?? 5279}/overlay`
+  const customCss = 'html, body, #root { background: transparent !important; margin: 0; overflow: hidden; }'
 
-  async function copyUrl() {
+  async function copy(key: string, text: string) {
     try {
-      await navigator.clipboard.writeText(overlayUrl)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      await navigator.clipboard.writeText(text)
+      setCopied(key)
+      setTimeout(() => setCopied(prev => prev === key ? '' : prev), 2000)
     } catch { /* clipboard unavailable */ }
   }
 
@@ -49,20 +50,24 @@ export function Settings() {
       </InfoCard>
 
       <section className="card info-card">
-        <h2><MonitorPlay/>OBS / 哔哩哔哩直播姬 浏览器源</h2>
+        <h2><MonitorPlay/>OBS / 哔哩哔哩直播姬 透明浏览器源</h2>
         <div className="copy-box">
           <code>{overlayUrl}</code>
-          <button onClick={copyUrl}>{copied ? <><Check/>已复制</> : <><Copy/>复制地址</>}</button>
+          <button onClick={() => copy('url', overlayUrl)}>{copied === 'url' ? <><Check/>已复制</> : <><Copy/>复制地址</>}</button>
+        </div>
+        <div className="copy-box">
+          <code>{customCss}</code>
+          <button onClick={() => copy('css', customCss)}>{copied === 'css' ? <><Check/>已复制</> : <><Copy/>复制透明 CSS</>}</button>
         </div>
         <dl>
-          <div><dt>推荐分辨率</dt><dd>1920 × 1080</dd></div>
-          <div><dt>透明背景</dt><dd>原生透明，无需自定义 CSS</dd></div>
-          <div><dt>自定义帧率</dt><dd>60 fps（或 30 fps 节省编码）</dd></div>
-          <div><dt>实时同步</dt><dd>在直播布局编辑器保存后自动刷新</dd></div>
+          <div><dt>OBS Studio</dt><dd>来源 → 浏览器 → 填上方地址，1920 × 1080，60 fps</dd></div>
+          <div><dt>哔哩哔哩直播姬</dt><dd>添加素材 → 网页/浏览器，填上方地址并勾选透明背景</dd></div>
+          <div><dt>透明兜底</dt><dd>原生 rgba(0,0,0,0)；若旧版内核发黑/发白，粘贴上方 CSS</dd></div>
+          <div><dt>实时同步</dt><dd>在直播布局编辑器保存后自动刷新，无需重开直播源</dd></div>
           <div><dt>隔离策略</dt><dd>不输出曲线、硬件占用、路径或诊断</dd></div>
         </dl>
         <p className="explain">
-          在 OBS 或直播姬添加“浏览器源”，填入上方地址并设置宽高为 1920 × 1080 即可。双机局域网直播时，在 <code>config/config.json</code> 开启 <code>lan.enabled</code> 并指定本机私网 IP、推流机私网 IP 与独立端口 5280。
+          直接打开浏览器标签页看 <code>/overlay</code> 时浏览器自身底色会显白或显黑，这是正常的；放入 OBS 或直播姬的“浏览器源”并置于游戏画面上方时，中间区域会自动完全透明。双机局域网直播请在 <code>config/config.json</code> 开启 <code>lan.enabled</code> 并指定独立端口 5280。
         </p>
       </section>
 

@@ -22,6 +22,31 @@ Run("EVO input, wheel, timing and selected player", () =>
     Is(ChallengeRules.Eligible(s.Info), "canonical GP");
 });
 
+Run("EVO graphics fallbacks cover steer_degrees, SMEvoTyreState and lap_length_km", () =>
+{
+    var r = Evo();
+    F(r.Physics, 24, -0.5f); // Normalized steering input
+    I(r.Graphics, 156, -225); // Actual signed steer_degrees
+    Array.Clear(r.Physics, 88, 16); // Clear physics tyre pressures
+    Array.Clear(r.Physics, 152, 16); // Clear physics tyre core temps
+    Array.Clear(r.Physics, 348, 16); // Clear physics brake temps
+    Array.Clear(r.Static, 204, 4); // Clear static track length
+    for (int i = 0; i < 4; i++)
+    {
+        F(r.Graphics, 220 + i * 256 + 8, 27.2f + i * 0.1f);
+        F(r.Graphics, 220 + i * 256 + 12, 88.0f + i);
+        F(r.Graphics, 220 + i * 256 + 16, 410.0f + i * 10);
+    }
+    F(r.Graphics, 2560, 5.148f); // session_state.lap_length_km
+    var s = Kunos.Decode(r);
+    Equal(-225.0, s.Steer);
+    Is(Math.Abs(s.Pressure![0]!.Value - 27.2) < 0.01, "graphics tyre pressure fallback");
+    Is(Math.Abs(s.TyreCore![2]!.Value - 90.0) < 0.01, "graphics tyre temp fallback");
+    Is(Math.Abs(s.BrakeTemp![3]!.Value - 440.0) < 0.01, "graphics brake temp fallback");
+    Is(Math.Abs(s.Info.TrackLengthM!.Value - 5148.0) < 0.1, "graphics lap_length_km fallback");
+    Is(ChallengeRules.Eligible(s.Info), "fallback length still matches GP");
+});
+
 Run("Reject unknown, non-finite, observer, damaged and missing data", () =>
 {
     var r = Evo();

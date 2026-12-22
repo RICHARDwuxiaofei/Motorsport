@@ -14,7 +14,8 @@ const series = [
   { key: 'steer', name: '转向', color: '#f6be58', i: 4, scale: 'steer' }
 ] as const
 const normal = tile('curve', 0, 0, 24, 6)
-const ranges = { ratio: [-.05,1.06], speed: [-16,340], steer: [-180,180] }
+const smoothPath = uPlot.paths.spline?.()
+
 function plotData(points: TraceRow[], offset: number) {
   const x: number[] = []
   const y: (number | null)[][] = series.map(() => [])
@@ -29,31 +30,53 @@ export function Curve({ t = normal, history }: { t?: Tile; history?: TraceRow[] 
   const host = useRef<HTMLDivElement>(null)
   const [point, setPoint] = useState<TraceRow>()
   const imperial = useImperial(t)
+  const showSpeed = shown(t, 'speed')
   useEffect(() => {
     const el = host.current!
     const options: uPlot.Options = {
       width: Math.max(1, el.clientWidth), height: Math.max(1, el.clientHeight),
       legend: { show: false }, cursor: { show: !!history, y: false, drag: { x: false, y: false } },
-      focus: { alpha: 1 }, padding: [6, 20, 0, 0],
+      focus: { alpha: 1 }, padding: [8, showSpeed ? 4 : 18, 0, 0],
       scales: {
         x: { time: false, range: () => history ? [0, Math.max(1, history.at(-1)?.[0] ?? 0)] : [-t.seconds, 0] },
-        ...Object.fromEntries(Object.entries(ranges).map(([key, limits]) => [key, { auto: false, range: limits }]))
+        ratio: { auto: false, range: [-.04, 1.04] },
+        speed: { auto: false, range: [-10, 330] },
+        steer: {
+          auto: true,
+          range: (_u, min, max) => {
+            const peak = Math.max(90, Math.ceil(Math.max(Math.abs(min ?? 0), Math.abs(max ?? 0)) / 45) * 45)
+            return [-peak, peak]
+          }
+        }
       },
       series: [
         {},
         ...series.map(s => ({
-          scale: s.scale, label: s.name, show: shown(t, s.key), stroke: s.color, width: 1.9,
-          fill: s.key === 'throttle' || s.key === 'brake' ? s.color + '12' : undefined,
+          scale: s.scale, label: s.name, show: shown(t, s.key), stroke: s.color, width: 2.1,
+          paths: smoothPath,
+          fill: s.key === 'throttle' || s.key === 'brake' ? s.color + '1a' : undefined,
           points: { show: false }, value: (_u: uPlot, v: number) => num(v)
         }))
       ],
       axes: [
-        { stroke: '#8393a9', size: 24, space: 68, grid: { stroke: '#2a3545', width: 1 },
+        {
+          stroke: '#8393a9', size: 22, space: 68, grid: { stroke: '#232e3d', width: 1 },
+          ticks: { show: false }, gap: 5, font: '11px "JetBrains Mono Variable", monospace',
+          values: (_u, ticks) => ticks.map(s => s === 0 && !history ? 'NOW' : +s.toFixed(1) + 's')
+        },
+        {
+          scale: 'ratio', stroke: '#8393a9', size: 42, grid: { stroke: '#263242', width: 1, dash: [3, 4] },
           ticks: { show: false }, gap: 6, font: '11px "JetBrains Mono Variable", monospace',
-          values: (_u, ticks) => ticks.map(s => s === 0 && !history ? 'NOW' : +s.toFixed(1) + 's') },
-        { scale: 'ratio', stroke: '#8393a9', size: 46, grid: { stroke: '#344050', dash: [4,4] },
-          ticks: { show: false }, gap: 8, font: '11px "JetBrains Mono Variable", monospace',
-          splits: () => [0,.5,1], values: (_u, values) => values.map(v => Math.round(v*100) + '%') }
+          splits: () => [0, .25, .5, .75, 1],
+          values: (_u, values) => values.map(v => v === 0 || v === .5 || v === 1 ? Math.round(v * 100) + '%' : '')
+        },
+        {
+          scale: 'speed', side: 1, show: showSpeed, stroke: '#5ab2ff99', size: 40,
+          grid: { show: false }, ticks: { show: false }, gap: 6,
+          font: '11px "JetBrains Mono Variable", monospace',
+          splits: () => imperial ? [0, 96.56, 193.12, 289.68] : [0, 100, 200, 300],
+          values: (_u, values) => values.map(v => String(Math.round(imperial ? v * .621371 : v)))
+        }
       ],
       hooks: history ? { setCursor: [u => setPoint(history[u.cursor.idx ?? -1] ?? history.at(-1))] } : {}
     }
@@ -67,14 +90,14 @@ export function Curve({ t = normal, history }: { t?: Tile; history?: TraceRow[] 
     function tick(now: number) {
       frame = requestAnimationFrame(tick)
       const row = trace.at(-1)
-      if (prevRow === row || now - prev < 30) return
+      if (prevRow === row || now - prev < 15) return
       prev = now
       prevRow = row
       const end = row?.[0] ?? 0
       let begin = trace.length
       while (begin > 0 && trace[begin - 1][0] >= end - t.seconds) begin--
       chart.setData(plotData(trace.slice(begin), end))
-      if (labelDue < now || !row) { setPoint(row); labelDue = now + 115 }
+      if (labelDue < now || !row) { setPoint(row); labelDue = now + 100 }
     }
     if (!history) frame = requestAnimationFrame(tick)
     return () => {
@@ -82,17 +105,17 @@ export function Curve({ t = normal, history }: { t?: Tile; history?: TraceRow[] 
       resize.disconnect()
       chart.destroy()
     }
-  }, [history, t])
+  }, [history, imperial, showSpeed, t])
 
   return <div className="curve">
     <div className="chart-keys">
       {series.filter(s => shown(t, s.key)).map(s => {
         const v = point?.[s.i]
-        return <span key={s.key}><i style={{background: s.color}}/>{s.name}
-          <b>{!present(v) ? na : s.key === 'speed' ? num(v*(imperial ? .621371 : 1), 0, imperial ? ' mph' : ' km/h')
-            : s.key === 'steer' ? num(v,0,'°') : pct(v)}</b></span>
+        return <span key={s.key}><i style={{ background: s.color }}/>{s.name}
+          <b>{!present(v) ? na : s.key === 'speed' ? num(v * (imperial ? .621371 : 1), 0, imperial ? ' mph' : ' km/h')
+            : s.key === 'steer' ? num(v, 0, '°') : pct(v)}</b></span>
       })}
-      <em>{history ? num(point?.[0],2,' s') : t.seconds + ' s'}</em>
+      <em>{history ? num(point?.[0], 2, ' s') : t.seconds + ' s'}</em>
     </div>
     <div className="plot" ref={host}/>
     {!point && <span className="no-trace">暂无遥测</span>}

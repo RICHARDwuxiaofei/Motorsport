@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Activity, CirclePause, Cpu, Database, Play, PlugZap, Radio, Route, Unplug } from 'lucide-react'
+import { Activity, Check, CirclePause, Copy, Cpu, Database, Play, PlugZap, Radio, Route, Unplug } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { api, diag, events, link, position, route, session, stats, vehicle } from './stream'
@@ -65,10 +65,32 @@ function LocationCard() {
 export function Debug() {
   const l = link.use(), stream = diag.use(), d = stream?.data
   const meta = session.use(), s = stats.use(), h = d?.hardware
+  const frame = position.use()?.data
   const log = events.use()
+  const [copied, setCopied] = useState(false)
   const pages = l.source === 'AC' || l.source === 'ACEVO'
+  async function copySummary() {
+    const lines = [
+      `Nagi Motorsport v0.1.0 | Mode=${l.mode ?? na} | Phase=${l.phase} | Source=${l.source ?? na}`,
+      `Game=${meta?.game ?? na} | Version=${meta?.version ?? na} | Protocol=${meta?.protocol ?? na}`,
+      `Car=${meta?.car ?? na} | CarClass=${meta?.carClass ?? na} | Track=${meta?.track ?? na} | Layout=${meta?.layout ?? na} | LengthM=${num(meta?.trackLengthM, 1)}`,
+      `Pages(B)=${pages && d ? `${d.physicsBytes}/${d.graphicsBytes}/${d.staticBytes}` : na} | PollHz=${num(d?.pollHz, 1)} | UniqueHz=${num(d?.uniqueHz, 1)} | PhysHz=${num(d?.physicsHz, 1)} | GraphHz=${num(d?.graphicsHz, 1)}`,
+      `LapValid=${yes(frame?.lapValid)} | Completed=${num(frame?.completed)} | CoordOrigin=${frame?.location?.origin ?? na} | SteerDeg=${num(frame?.steer, 1)} | SteerIn=${pct(frame?.steeringInput)} | Queue=${num(d?.queueDepth)}/${num(d?.capacity)} | Dropped=${num(d?.dropped)}`
+    ]
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch { /* clipboard unavailable */ }
+  }
   return <main className="page">
-    <div className="page-heading"><div><p>DATA ACQUISITION</p><h1>采集诊断</h1></div><Controls/></div>
+    <div className="page-heading">
+      <div><p>DATA ACQUISITION</p><h1>采集诊断</h1></div>
+      <div className="controls">
+        <button onClick={copySummary}>{copied ? <><Check/>已复制脱敏摘要</> : <><Copy/>复制脱敏诊断</>}</button>
+        <Controls/>
+      </div>
+    </div>
     <div className="health-line"><Radio/><b>{!l.connected ? '正在重连服务' : phaseName[l.phase]}</b>
       <span>{stream?.error ? reason[stream.error] || stream.error : l.mode === 'Practice'
         ? '启动游戏并进入赛道后自动录制。采样率按实际变化统计。'

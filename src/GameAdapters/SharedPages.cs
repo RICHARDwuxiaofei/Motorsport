@@ -60,7 +60,7 @@ public sealed class SharedPages(string game, string prefix)
     {
         using var mapped = MemoryMappedFile.OpenExisting(prefix + page, MemoryMappedFileRights.Read);
         using var view = mapped.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
-        if (view.Capacity is < 4 or > (128 * 1024)) throw new InvalidDataException("Unexpected page capacity");
+        if (view.Capacity is < 4 or > (1024 * 1024)) throw new InvalidDataException("Unexpected page capacity");
         var data = GC.AllocateUninitializedArray<byte>((int)view.Capacity);
         var before = view.ReadInt32(0);
         if (view.ReadArray(0, data, 0, data.Length) != data.Length) return null;

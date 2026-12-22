@@ -103,7 +103,10 @@ const pageTitle = path === '/overlay/editor' ? '直播布局编辑'
   : path.startsWith('/history/session/') ? '会话详情'
   : path.startsWith('/history/lap/') ? '单圈遥测'
   : sections.find(([url]) => url === path)?.[1] ?? 'Nagi'
-if (viewer) document.body.classList.add('transparent')
+if (viewer) {
+  document.documentElement.classList.add('transparent')
+  document.body.classList.add('transparent')
+}
 document.title = pageTitle + ' · Nagi Motorsport'
 connect()
 createRoot(document.getElementById('root')!).render(<App/>)

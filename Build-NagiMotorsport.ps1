@@ -45,6 +45,15 @@ try {
     if ($LASTEXITCODE) { throw 'Web build failed.' }
 
     Write-Host '[3/3] Building Nagi Motorsport server...'
+    $stateFile = Join-Path $root '.local/nagi-server.json'
+    if (Test-Path -LiteralPath $stateFile) {
+        try {
+            $running = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
+            if ($running.pid -and (Get-Process -Id $running.pid -ErrorAction SilentlyContinue)) {
+                throw "Nagi Motorsport is running (PID $($running.pid), port $($running.port)) and locks build outputs. Run .\Stop-NagiMotorsport.ps1 first."
+            }
+        } catch { if ($_.Exception.Message -like 'Nagi Motorsport is running*') { throw } }
+    }
     if (-not $SkipRestore) {
         & $dotnet restore src/Server/Server.csproj --locked-mode
         if ($LASTEXITCODE) { throw '.NET restore failed.' }

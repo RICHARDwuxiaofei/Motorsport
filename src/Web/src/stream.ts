@@ -69,9 +69,13 @@ function update(message: Message) {
         link.set({ ...current, phase, source, recording })
       if (message.sessionId !== pending?.sessionId || !d) empty()
       if (!viewer && d && phase === 'Live' && time != null && message.sequence !== pending?.sequence) {
-        if (trace.length && time / 1000 <= trace[trace.length - 1][0]) trace.length = 0
-        trace.push([time / 1000, d.speed, d.throttle, d.brake, d.steer])
-        if (trace.length > 7500) trace.splice(0, 300)
+        const sec = time / 1000
+        const prev = trace.length ? trace[trace.length - 1][0] : -Infinity
+        if (sec < prev - 0.5) trace.length = 0
+        if (sec > prev) {
+          trace.push([sec, d.speed, d.throttle, d.brake, d.steer])
+          if (trace.length > 7500) trace.splice(0, 300)
+        }
       }
       pending = message
       if (!painting) { painting = true; requestAnimationFrame(paint) }

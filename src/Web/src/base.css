@@ -26,7 +26,9 @@
 * { box-sizing: border-box }
 body, h1, h2, h3, p, dl, dd, fieldset, figure { margin: 0 }
 body { background: var(--bg); overflow: hidden }
-html:has(body.transparent), body.transparent { background: transparent!important; color-scheme: normal }
+html.transparent, html:has(body.transparent), body.transparent, html.transparent #root {
+  background: transparent!important; color-scheme: normal!important; overflow: hidden!important
+}
 #root { display: flex; flex-direction: column; width: 100%; height: 100dvh }
 button, a, input, select { font: inherit; color: inherit }
 input, select { min-width: 0; background: #101720; border: 1px solid var(--line); padding: .55em .75em; border-radius: 5px }

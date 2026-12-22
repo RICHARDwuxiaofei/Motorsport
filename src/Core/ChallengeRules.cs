@@ -18,10 +18,14 @@ public static class ChallengeRules
 
     // Explicit entries only. A road car or one-make cup with "GT3" in its name is not a GT3 entry.
     public static bool IsGt3(string? car) => Id(car) is
-        "bmwm4gt3" or "bmwm4gt3evo" or "ferrari296gt3" or "fordmustanggt3" or
+        "bmwm4gt3" or "bmwm4gt3evo" or "ferrari296gt3" or "ferrari296gt3evo" or "fordmustanggt3" or
         "audir8lmsgt3evo2" or "audir8lmsgt3evoii" or "audir8lmsgt3evo" or
-        "porsche911gt3r992" or "porsche992gt3r" or "mercedesamggt3" or
-        "mercedesamggt3evo" or "lamborghinihuracangt3evo2" or "mclaren720sgt3evo";
+        "porsche911gt3r992" or "porsche992gt3r" or "porsche911gt3r" or
+        "mercedesamggt3" or "mercedesamggt3evo" or "mercedesamggt3evo2020" or
+        "lamborghinihuracangt3evo" or "lamborghinihuracangt3evo2" or
+        "mclaren720sgt3" or "mclaren720sgt3evo" or
+        "astonmartinvantageamrgt3" or "astonmartinvantageamrgt3evo" or
+        "chevroletcorvettez06gt3r" or "corvettez06gt3r" or "lexusrcfgt3" or "hondansxgt3evo";
 
     public static bool IsGrandPrix(SessionInfo info)
     {
@@ -29,8 +33,8 @@ public static class ChallengeRules
         var layout = Id(info.Layout);
         if (info.TrackLengthM is < 5000 or > 5300) return false;
         return (track is "nurburgringgp" or "nurburgringgrandprix" &&
-                layout is "" or "gp" or "grandprix" or "full" or "nurburgringgp")
-            || (track is "nurburgring" && layout is "gp" or "grandprix" or "nurburgringgp");
+                layout is "" or "gp" or "grandprix" or "full" or "nurburgringgp" or "gpstrecke" or "gpf1" or "gpcircuit")
+            || (track is "nurburgring" && layout is "gp" or "grandprix" or "nurburgringgp" or "gpstrecke" or "gpf1" or "gpcircuit");
     }
 
     public static bool Eligible(SessionInfo info) =>
