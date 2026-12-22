@@ -92,6 +92,7 @@ Run("Monotonic sampling ceiling and no catch-up", () =>
 
 LapChecks.All();
 StorageChecks.All();
+InputChecks.All();
 if (OperatingSystem.IsWindows()) Run("Windows read-only mappings and independent page cadence", TestPages);
 Console.WriteLine($"{Passed} checks passed.");
 

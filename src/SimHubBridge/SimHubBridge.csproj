@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>Nagi.Motorsport.Plugin</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+  </PropertyGroup>
+  <Target Name="VerifyLocalSdk" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(SimHubDir)/GameReaderCommon.dll') Or !Exists('$(SimHubDir)/SimHub.Plugins.dll')" Text="Set SimHubDir to a local SimHub installation." />
+  </Target>
+  <ItemGroup>
+    <Reference Include="GameReaderCommon" HintPath="$(SimHubDir)/GameReaderCommon.dll" Private="false" />
+    <Reference Include="SimHub.Plugins" HintPath="$(SimHubDir)/SimHub.Plugins.dll" Private="false" />
+    <Reference Include="SimHub.Logging" HintPath="$(SimHubDir)/SimHub.Logging.dll" Private="false" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+</Project>
