@@ -1,0 +1,38 @@
+using System.Globalization;
+using System.Text;
+
+namespace Nagi.Core;
+
+public static class ChallengeRules
+{
+    public const int Target = 1000;
+    private static string Id(string? name)
+    {
+        var s = new StringBuilder();
+        foreach (var c in (name ?? "").Normalize(NormalizationForm.FormD))
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark && char.IsLetterOrDigit(c))
+                s.Append(char.ToLowerInvariant(c));
+        var id = s.ToString();
+        return id.StartsWith("ks", StringComparison.Ordinal) ? id[2..] : id;
+    }
+
+    // Explicit entries only. A road car or one-make cup with "GT3" in its name is not a GT3 entry.
+    public static bool IsGt3(string? car) => Id(car) is
+        "bmwm4gt3" or "bmwm4gt3evo" or "ferrari296gt3" or "fordmustanggt3" or
+        "audir8lmsgt3evo2" or "audir8lmsgt3evoii" or "audir8lmsgt3evo" or
+        "porsche911gt3r992" or "porsche992gt3r" or "mercedesamggt3" or
+        "mercedesamggt3evo" or "lamborghinihuracangt3evo2" or "mclaren720sgt3evo";
+
+    public static bool IsGrandPrix(SessionInfo info)
+    {
+        var track = Id(info.Track);
+        var layout = Id(info.Layout);
+        if (info.TrackLengthM is < 5000 or > 5300) return false;
+        return (track is "nurburgringgp" or "nurburgringgrandprix" &&
+                layout is "" or "gp" or "grandprix" or "full" or "nurburgringgp")
+            || (track is "nurburgring" && layout is "gp" or "grandprix" or "nurburgringgp");
+    }
+
+    public static bool Eligible(SessionInfo info) =>
+        info.Game == Wire.Evo && IsGrandPrix(info) && IsGt3(info.Car) && !info.OpenRoute;
+}

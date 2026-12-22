@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "core": {
+        "type": "Project"
+      },
+      "gameadapters": {
+        "type": "Project",
+        "dependencies": {
+          "Core": "[0.1.0, )"
+        }
+      }
+    }
+  }
+}
