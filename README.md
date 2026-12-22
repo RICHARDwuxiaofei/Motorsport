@@ -42,7 +42,9 @@ Run PowerShell in the repository root. `Start-NagiMotorsport.ps1` automatically 
 .\Stop-NagiMotorsport.ps1
 ```
 
-### Reproducible Build & Automated Verification
+### Reproducible Local Build & Automated Verification
+
+All builds and test suites run locally without requiring cloud CI minutes (`.github/workflows/ci.yml` is configured for manual `workflow_dispatch` only):
 
 ```powershell
 # Build web client, build .NET server, and run core automated checks
