@@ -1,7 +1,8 @@
 namespace Nagi.Core;
 
 /// <summary>Reduce an ordered series. Timer, counter and HUD can cross the line on different frames.</summary>
-public sealed class LapTracker(Run run, int? personalBest = null, Route? known = null)
+public sealed class LapTracker(Run run, int? personalBest = null, Route? known = null,
+    ChallengeRule rule = ChallengeRule.ValidOnly)
 {
     private sealed class SpanState(int number, long start, long first, bool fromLine, int? counter)
     {
@@ -155,24 +156,28 @@ public sealed class LapTracker(Run run, int? personalBest = null, Route? known =
             a.Timed >= 10 && (a.MaxProgress >= .94 && b.Wrap || distance);
         bool coherent = b.Official is > 0 && Math.Abs(b.Official.Value - a.MaxTimer) <= 1500 &&
             (b.Official != b.Prior || Math.Abs(b.Official.Value - a.MaxTimer) <= 180);
-        var (verdict, reason) = a.Invalid ? (Verdict.Invalid, "GameInvalid")
-            : a.Assisted ? (Verdict.Incomplete, "NotPlayer")
+        var (verdict, reason) = a.Assisted ? (Verdict.Incomplete, "NotPlayer")
             : a.Pit ? (Verdict.Incomplete, "Pit")
             : !a.FromLine ? (Verdict.Incomplete, "JoinedMidLap")
             : a.Gap || b.Jump || a.Route.Discontinuous ? (Verdict.Pending, "Discontinuity")
             : !complete ? (Verdict.Pending, "Coverage")
             : !coherent || !b.Counter || !b.Clock ? (Verdict.Pending, "UnconfirmedFinish")
-            : !a.Human || !a.ValidSeen || a.Unknown ? (Verdict.Pending, "UnknownValidity")
+            : !a.Human ? (Verdict.Pending, "UnknownValidity")
+            : a.Invalid ? (Verdict.Invalid, "GameInvalid")
+            : !a.ValidSeen || a.Unknown ? (Verdict.Pending, "UnknownValidity")
             : (Verdict.Valid, "GameConfirmed");
         int? time = coherent ? b.Official : null;
         if (time != null && a.Splits is [> 0, > 0, null] && time > a.Splits[0] + a.Splits[1])
             a.Splits[2] = time - a.Splits[0] - a.Splits[1];
         if (a.Splits.All(t => t != null) && Math.Abs((a.Splits.Sum() - time) ?? 0) > 50)
             a.Splits = new int?[3];
-        bool credit = verdict == Verdict.Valid && run.Mode == CaptureMode.Practice &&
-            run.Source == Wire.Evo && run.Challenge && ChallengeRules.Eligible(run.Info);
+        bool fullLap = complete && coherent && b.Counter && b.Clock && a.Human && time is > 0;
+        bool eligible = run.Mode == CaptureMode.Practice && run.Source == Wire.Evo &&
+            run.Challenge && ChallengeRules.Eligible(run.Info);
+        bool credit = eligible && (verdict == Verdict.Valid ||
+            (rule == ChallengeRule.Completed && verdict == Verdict.Invalid && fullLap));
         Completed.Add(new($"{run.Id}-{a.Number}", run.Id, a.Number, a.Start, b.End,
-            time, verdict, reason, a.Splits, time - baseline, credit, a.First, b.Last));
+            time, verdict, reason, a.Splits, time - baseline, credit, a.First, b.Last, fullLap));
         if (verdict == Verdict.Valid && (baseline == null || time < baseline)) baseline = time;
         if (complete && a.Route.Count >= 20 && cached?.Complete != true)
             NewRoute = cached = a.Route.Snapshot(true, run.Info.OpenRoute);

@@ -17,13 +17,37 @@ public sealed partial class Journal
         return list;
     }
 
+    private List<Lap> QueryLaps(ChallengeRule rule, string sql, params object?[] args)
+    {
+        using var db = Open();
+        using var cmd = Command(db, null, sql, args);
+        using var row = cmd.ExecuteReader();
+        List<Lap> list = [];
+        while (row.Read())
+        {
+            var lap = JsonSerializer.Deserialize<Lap>(row.GetString(0), Wire.Json)
+                      ?? throw new InvalidDataException("Missing index payload");
+            int code = row.GetInt32(1);
+            bool credited = code == 1 || (rule == ChallengeRule.Completed && code == 2);
+            list.Add(lap.Credited == credited ? lap : lap with { Credited = credited });
+        }
+        return list;
+    }
+
     public Run? Session(string id) => Query<Run>("SELECT payload FROM sessions WHERE id=$0", id).FirstOrDefault();
-    public Lap? FindLap(string id) => Query<Lap>("SELECT payload FROM laps WHERE id=$0", id).FirstOrDefault();
-    public List<Lap> Laps(string id) => Query<Lap>("SELECT payload FROM laps WHERE session_id=$0 ORDER BY number", id);
+    public Lap? FindLap(string id) => QueryLaps(ChallengeState().Rule, "SELECT payload, credited FROM laps WHERE id=$0", id).FirstOrDefault();
+    public List<Lap> Laps(string id) => QueryLaps(ChallengeState().Rule, "SELECT payload, credited FROM laps WHERE session_id=$0 ORDER BY number", id);
     public List<LapEvent> Events(string id) => Query<LapEvent>("SELECT payload FROM events WHERE session_id=$0 ORDER BY rowid", id);
     public Route? Track(SessionInfo info) => info.Track == null ? null :
         Query<Route>("SELECT payload FROM routes WHERE track_id=$0", info.TrackKey).FirstOrDefault();
-    public List<Lap> Credits() => Query<Lap>("SELECT payload FROM laps WHERE credited=1 ORDER BY end_ms DESC");
+    public List<Lap> Credits()
+    {
+        var rule = ChallengeState().Rule;
+        var sql = rule == ChallengeRule.Completed
+            ? "SELECT payload, credited FROM laps WHERE credited IN (1,2) ORDER BY end_ms DESC"
+            : "SELECT payload, credited FROM laps WHERE credited=1 ORDER BY end_ms DESC";
+        return QueryLaps(rule, sql);
+    }
     public List<Run> History(string? date = null, string? game = null, string? car = null, string? track = null) =>
         Query<Run>("""
             SELECT payload FROM sessions WHERE

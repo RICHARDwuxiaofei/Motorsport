@@ -184,8 +184,12 @@ try {
   await page.getByRole('heading', { name: /纽博格林 GP GT3 千圈挑战/ }).waitFor()
   await page.getByText(/隔离模式/).waitFor()
   assert.ok(await page.getByRole('button', { name: '创建正式挑战' }).isDisabled())
+  assert.ok(await page.getByRole('button', { name: '完整完成圈（含压白线）' }).isDisabled())
+  assert.ok(await page.getByRole('button', { name: '严格有效圈（仅游戏有效）' }).isDisabled())
+  await page.getByText('完整完成圈', { exact: true }).waitFor()
+  await page.getByText('其中严格有效圈', { exact: true }).waitFor()
   await inspect('challenge', 1920, 1080)
-  console.log('PASS challenge rules and demo isolation guard')
+  console.log('PASS challenge rules, dual counters and demo isolation guard')
 
   await visit('/settings')
   await page.getByRole('heading', { name: /系统设置与直播指南/ }).waitFor()

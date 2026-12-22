@@ -23,6 +23,7 @@ public static class Wire
 public enum CaptureMode { Practice, Demo, Replay }
 public enum Phase { Waiting, Live, Paused, Replay, Stale, Disconnected, Unsupported, Error }
 public enum Verdict { Valid, Invalid, Pending, Incomplete }
+public enum ChallengeRule { ValidOnly, Completed }
 
 /// <summary>A private L0 record. Never serialize this object to the dashboard or the overlay.</summary>
 public sealed record Snapshot(

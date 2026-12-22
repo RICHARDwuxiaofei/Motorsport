@@ -11,13 +11,17 @@ export type Run = {
   driveMs: number; distanceM: number; frames: number; laps: number; valid: number
   bestMs: Value; challenge: boolean; endReason: string | null
 }
+export type ChallengeRule = 'ValidOnly' | 'Completed'
 export type Lap = {
   id: string; runId: string; number: number; startMs: number; endMs: number; timeMs: Value
   verdict: 'Valid' | 'Invalid' | 'Pending' | 'Incomplete'; reason: string; credited: boolean
-  deltaMs: Value; sectors: Value[]; fromFrame: number; toFrame: number
+  deltaMs: Value; sectors: Value[]; fromFrame: number; toFrame: number; fullLap?: boolean
 }
 export type Event = { kind: string; utcMs: number; lap: number; detail: string | null }
-export type Challenge = { created: boolean; armed: boolean; count: number; target: number; bestMs: Value }
+export type Challenge = {
+  created: boolean; armed: boolean; count: number; target: number; bestMs: Value
+  rule: ChallengeRule; validCount: number; completedCount: number
+}
 export type Count = { laps: number; valid: number; distanceM: number; driveMs: number }
 export type Stats = {
   today: Count; total: Count; todayBest: Value; personalBest: Value; sessionBest: Value

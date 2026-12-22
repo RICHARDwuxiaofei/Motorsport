@@ -90,15 +90,64 @@ internal static class StorageChecks
             string badId = bad.Session!.Id;
             bad.EndAsync("Bad").GetAwaiter().GetResult();
             Equal(1, again.ChallengeState().Count);
+            Equal(ChallengeRule.ValidOnly, again.ChallengeState().Rule);
+            Equal(1, again.ChallengeState().ValidCount);
+            Equal(2, again.ChallengeState().CompletedCount);
             Equal(Verdict.Invalid, again.Laps(badId)[0].Verdict);
+            Is(!again.Laps(badId)[0].Credited, "cut lap excluded under ValidOnly");
             Equal(130, again.Read(badId, Kunos.Decode).Sum(g => g.Length));
+
+            var switched = again.SetChallenge("rule-completed");
+            Equal(ChallengeRule.Completed, switched.Rule);
+            Equal(2, switched.Count);
+            Equal(1, switched.ValidCount);
+            Equal(2, switched.CompletedCount);
+            Equal(2, again.Credits().Count);
+            Is(again.Laps(badId)[0].Credited, "cut lap credited under Completed");
+            Equal(Verdict.Invalid, again.Laps(badId)[0].Verdict);
+            again.Dispose();
+
+            using var persisted = new Journal(root, CaptureMode.Practice);
+            Equal(ChallengeRule.Completed, persisted.ChallengeState().Rule);
+            Equal(2, persisted.ChallengeState().Count);
+            Equal(1, persisted.ChallengeState().ValidCount);
+            Equal(2, persisted.ChallengeState().CompletedCount);
+            Is(!persisted.ChallengeState().Armed, "restart keeps rule but disarms");
+            var backToValid = persisted.SetChallenge("rule-valid");
+            Equal(ChallengeRule.ValidOnly, backToValid.Rule);
+            Equal(1, backToValid.Count);
+            Equal(1, persisted.Credits().Count);
+            Is(!persisted.Laps(badId)[0].Credited, "cut lap excluded after switching back");
+
             using var demo = new Journal(root, CaptureMode.Demo);
             Equal(0, demo.History().Count);
             Throws<InvalidOperationException>(() => demo.SetChallenge("create"));
             using var replay = new Journal(root, CaptureMode.Replay);
             Equal(0, replay.History().Count);
             Throws<InvalidOperationException>(() => replay.SetChallenge("start"));
-            Throws<ArgumentException>(() => again.Folder("../outside"));
+            Throws<ArgumentException>(() => persisted.Folder("../outside"));
+        });
+
+        Run("Legacy challenges table without rule column migrates cleanly", () =>
+        {
+            string root = Temp();
+            string practiceDir = Path.Combine(root, "practice");
+            Directory.CreateDirectory(practiceDir);
+            using (var conn = new SqliteConnection($"Data Source={Path.Combine(practiceDir, "nagi.sqlite")}"))
+            {
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    CREATE TABLE challenges(id INTEGER PRIMARY KEY CHECK(id=1), created_ms INTEGER, target INTEGER);
+                    INSERT INTO challenges VALUES(1, 1800000000000, 1000);
+                    """;
+                cmd.ExecuteNonQuery();
+            }
+            using var migrated = new Journal(root, CaptureMode.Practice);
+            var st = migrated.ChallengeState();
+            Is(st.Created, "legacy challenge preserved");
+            Equal(ChallengeRule.ValidOnly, st.Rule);
+            Equal(ChallengeRule.Completed, migrated.SetChallenge("rule-completed").Rule);
         });
 
         Run("Recovery between raw rename and index, digest rejection and idempotence", () =>

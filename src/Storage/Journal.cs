@@ -63,13 +63,19 @@ public sealed partial class Journal : IDisposable
                 CREATE TABLE IF NOT EXISTS activity(session_id TEXT, day TEXT, drive_ms INTEGER, distance_m REAL,
                   PRIMARY KEY(session_id,day));
                 CREATE TABLE IF NOT EXISTS routes(track_id TEXT PRIMARY KEY, payload TEXT);
-                CREATE TABLE IF NOT EXISTS challenges(id INTEGER PRIMARY KEY CHECK(id=1), created_ms INTEGER, target INTEGER);
+                CREATE TABLE IF NOT EXISTS challenges(id INTEGER PRIMARY KEY CHECK(id=1), created_ms INTEGER, target INTEGER, rule TEXT NOT NULL DEFAULT 'ValidOnly');
                 CREATE TABLE IF NOT EXISTS video_links(session_id TEXT, file_ref TEXT, platform TEXT, stream_url TEXT,
                   replay_url TEXT, start_utc_ms INTEGER, end_utc_ms INTEGER, offset_ms INTEGER,
                   FOREIGN KEY(session_id) REFERENCES sessions(id));
                 PRAGMA user_version = 1;
                 """;
             cmd.ExecuteNonQuery();
+            using var cols = Command(db, null, "PRAGMA table_info(challenges)");
+            bool hasRule = false;
+            using (var reader = cols.ExecuteReader())
+                while (reader.Read())
+                    if (reader.GetString(1) == "rule") hasRule = true;
+            if (!hasRule) Execute(db, null, "ALTER TABLE challenges ADD COLUMN rule TEXT NOT NULL DEFAULT 'ValidOnly'");
         }
         catch { lease.Dispose(); throw; }
     }
@@ -168,12 +174,16 @@ public sealed partial class Journal : IDisposable
         }
         foreach (var l in batch.Laps)
         {
-            if (l.RunId != run.Id || l.Id != $"{run.Id}-{l.Number}" ||
-                l.Credited && (!run.Challenge || run.Source != Wire.Evo || Mode != CaptureMode.Practice ||
-                l.Verdict != Verdict.Valid || l.TimeMs is not > 0 || !ChallengeRules.Eligible(run.Info)))
+            bool eligible = run.Challenge && run.Source == Wire.Evo && Mode == CaptureMode.Practice &&
+                ChallengeRules.Eligible(run.Info) && l.TimeMs is > 0;
+            int creditCode = !eligible ? 0
+                : l.Verdict == Verdict.Valid ? 1
+                : l.Verdict == Verdict.Invalid && l.FullLap ? 2
+                : 0;
+            if (l.RunId != run.Id || l.Id != $"{run.Id}-{l.Number}" || (l.Credited && creditCode == 0))
                 throw new InvalidDataException("Invalid lap relationship or challenge attribution");
             Execute(db, tx, "INSERT INTO laps VALUES($0,$1,$2,$3,$4,$5,$6,$7,$8)", l.Id, run.Id,
-                l.Number, LocalDay.Of(l.EndMs), l.EndMs, l.TimeMs, l.Verdict.ToString(), l.Credited, Encode(l));
+                l.Number, LocalDay.Of(l.EndMs), l.EndMs, l.TimeMs, l.Verdict.ToString(), creditCode, Encode(l));
         }
         foreach (var e in batch.Events)
             Execute(db, tx, "INSERT INTO events VALUES($0,$1,$2)", run.Id, e.UtcMs, Encode(e));
@@ -192,12 +202,28 @@ public sealed partial class Journal : IDisposable
     public Challenge ChallengeState()
     {
         using var db = Open();
+        using var meta = Command(db, null, "SELECT rule FROM challenges WHERE id=1");
+        var rawRule = meta.ExecuteScalar();
+        bool created = rawRule != null && rawRule != DBNull.Value;
+        var rule = created && Enum.TryParse<ChallengeRule>(Convert.ToString(rawRule), out var parsed)
+            ? parsed : ChallengeRule.ValidOnly;
         using var cmd = Command(db, null, """
-            SELECT EXISTS(SELECT 1 FROM challenges),COUNT(*),MIN(ms) FROM laps WHERE credited=1
+            SELECT
+              COALESCE(SUM(CASE WHEN credited=1 THEN 1 ELSE 0 END), 0),
+              COALESCE(SUM(CASE WHEN credited IN (1,2) THEN 1 ELSE 0 END), 0),
+              MIN(CASE WHEN credited=1 THEN ms END),
+              MIN(CASE WHEN credited IN (1,2) THEN ms END)
+            FROM laps
             """);
         using var row = cmd.ExecuteReader();
         row.Read();
-        return new(row.GetBoolean(0), armed, row.GetInt32(1), row.IsDBNull(2) ? null : row.GetInt32(2));
+        int validCount = row.GetInt32(0);
+        int completedCount = row.GetInt32(1);
+        int? validBest = row.IsDBNull(2) ? null : row.GetInt32(2);
+        int? completedBest = row.IsDBNull(3) ? null : row.GetInt32(3);
+        int count = rule == ChallengeRule.Completed ? completedCount : validCount;
+        int? best = rule == ChallengeRule.Completed ? completedBest : validBest;
+        return new(created, armed, count, best, ChallengeRules.Target, rule, validCount, completedCount);
     }
 
     public Challenge SetChallenge(string action)
@@ -209,11 +235,19 @@ public sealed partial class Journal : IDisposable
             if (action == "create")
             {
                 using var db = Open();
-                Execute(db, null, "INSERT OR IGNORE INTO challenges VALUES(1,$0,$1)",
-                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ChallengeRules.Target);
+                Execute(db, null, "INSERT OR IGNORE INTO challenges(id,created_ms,target,rule) VALUES(1,$0,$1,$2)",
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ChallengeRules.Target, nameof(ChallengeRule.ValidOnly));
             }
             else if (action == "start" && ChallengeState().Created) armed = true;
             else if (action == "pause") armed = false;
+            else if (action is "rule-completed" or "rule-valid")
+            {
+                if (!ChallengeState().Created)
+                    throw new InvalidOperationException("Create the challenge before changing rule");
+                using var db = Open();
+                Execute(db, null, "UPDATE challenges SET rule=$0 WHERE id=1",
+                    action == "rule-completed" ? nameof(ChallengeRule.Completed) : nameof(ChallengeRule.ValidOnly));
+            }
             else throw new InvalidOperationException("Create the challenge before arming");
             return ChallengeState();
         }
