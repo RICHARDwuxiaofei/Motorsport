@@ -1,0 +1,14 @@
+{
+  "dataDirectory": "data",
+  "port": 5279,
+  "sampleHz": 60,
+  "simHub": true,
+  "dirtGame": null,
+  "dirtPort": 20777,
+  "lan": {
+    "enabled": false,
+    "bindAddress": null,
+    "viewerAddress": null,
+    "port": 5280
+  }
+}

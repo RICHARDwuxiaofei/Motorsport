@@ -6,7 +6,7 @@ using Nagi.Core;
 
 namespace Nagi.GameAdapters;
 
-public sealed record HubMessage(byte[] Payload, Sample Data, long ReceivedMs, int Dropped);
+public sealed record HubMessage(byte[] Payload, Sample Data, long ReceivedMs, int Dropped, long SourceMs);
 
 public sealed class HubReceiver(string pipeName = "Nagi.Motorsport.v1")
 {
@@ -136,7 +136,7 @@ public static class SimHub
             Location = F("X") is double xx && F("Y") is double yy && F("Z") is double zz &&
                        (xx != 0 || yy != 0 || zz != 0) ? new(xx, yy, zz, "SimHub") : null
         };
-        return new(packet, s, receivedMs ?? utc, I("Dropped") ?? 0);
+        return new(packet, s, receivedMs ?? utc, I("Dropped") ?? 0, utc);
     }
 
     public static bool Matches(Sample s, Sample hub)

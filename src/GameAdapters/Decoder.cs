@@ -15,6 +15,7 @@ public static class Decoder
             Wire.Demo when r.Physics.Length == 8 => Demo.At(BinaryPrimitives.ReadInt64LittleEndian(r.Physics)),
             _ => throw new InvalidDataException("Unsupported frame source")
         };
+        if (r.StalePages) return result with { Phase = Phase.Stale };
         if (r.Auxiliary is { Length: > 0 } && r.Source is Wire.Ac or Wire.Evo)
             return SimHub.Merge(result, SimHub.Decode(r.Auxiliary, r.UtcMs).Data);
         return result;

@@ -93,6 +93,14 @@
           "Core": "[0.1.0, )"
         }
       },
+      "NagiMotorsport": {
+        "type": "Project",
+        "dependencies": {
+          "Core": "[0.1.0, )",
+          "GameAdapters": "[0.1.0, )",
+          "Storage": "[0.1.0, )"
+        }
+      },
       "storage": {
         "type": "Project",
         "dependencies": {

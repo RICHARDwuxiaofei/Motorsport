@@ -150,6 +150,7 @@ public sealed partial class Journal
             }
             recovered++;
         }
+        lock (challengeLock) liveId = null;
         return new(recovered, reindexed, failed);
     }
 }

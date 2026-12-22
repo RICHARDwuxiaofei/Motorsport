@@ -9,7 +9,7 @@ namespace Nagi.Storage;
 
 public sealed record RawFrame(long Sequence, int Lap, Snapshot Raw);
 public sealed record ChunkHeader(int Version, Run Session, int Count, long FirstSequence,
-    Lap[] Laps, LapEvent[] Events, DayActivity[] Activity, Route? Route);
+    Lap[] Laps, LapEvent[] Events, DayActivity[] Activity, Route? Route, long[]? StaleSequences = null);
 public sealed record Chunk(ChunkHeader Header, RawFrame[] Frames, string Digest);
 
 /// <summary>L0, self-contained and private. Each file is synced and renamed before indexing.
@@ -26,7 +26,8 @@ public static class ChunkFile
     {
         if (batch.Frames.Length is < 1 or > MaxRecords) throw new InvalidDataException("Invalid chunk length");
         var header = new ChunkHeader(1, batch.Run, batch.Frames.Length, batch.Frames[0].Sequence, batch.Laps,
-            batch.Events, batch.Activity, batch.Route);
+            batch.Events, batch.Activity, batch.Route,
+            batch.Frames.Where(f => f.Raw.StalePages).Select(f => f.Sequence).ToArray());
         using var buffer = new MemoryStream();
         using (var compress = new BrotliStream(buffer, CompressionLevel.Fastest, true))
         using (var w = new BinaryWriter(compress, Encoding.UTF8, true))
@@ -89,7 +90,8 @@ public static class ChunkFile
                 (i != 0 && mono < frames[i - 1].Raw.MonoUs) || utc is < 0 or > 253402300799999)
                 throw new InvalidDataException("Broken sequence");
             byte[] p = ReadField(reader), g = ReadField(reader), s = ReadField(reader), a = ReadField(reader);
-            frames[i] = new(seq, lap, new(utc, mono, header.Session.Source, p, g, s, a.Length == 0 ? null : a));
+            frames[i] = new(seq, lap, new(utc, mono, header.Session.Source, p, g, s, a.Length == 0 ? null : a,
+                header.StaleSequences?.Contains(seq) == true));
         }
         if (decompress.ReadByte() != -1) throw new InvalidDataException("Unexpected payload");
         return new(header, frames, hex);

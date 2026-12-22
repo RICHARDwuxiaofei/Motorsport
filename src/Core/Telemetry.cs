@@ -27,7 +27,7 @@ public enum Verdict { Valid, Invalid, Pending, Incomplete }
 /// <summary>A private L0 record. Never serialize this object to the dashboard or the overlay.</summary>
 public sealed record Snapshot(
     long UtcMs, long MonoUs, string Source, byte[] Physics, byte[] Graphics, byte[] Static,
-    byte[]? Auxiliary = null);
+    byte[]? Auxiliary = null, bool StalePages = false);
 
 public sealed record SessionInfo(
     string Game, string? Version, string? Protocol, string? Car, string? Track,

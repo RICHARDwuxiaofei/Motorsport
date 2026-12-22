@@ -49,6 +49,9 @@ public sealed partial class Journal : IDisposable
                 CREATE TABLE IF NOT EXISTS chunks(
                   session_id TEXT, seq INTEGER, n INTEGER, digest TEXT, start_ms INTEGER, end_ms INTEGER,
                   PRIMARY KEY(session_id,seq), FOREIGN KEY(session_id) REFERENCES sessions(id));
+                CREATE TABLE IF NOT EXISTS sidecars(
+                  session_id TEXT, seq INTEGER, digest TEXT NOT NULL, PRIMARY KEY(session_id,seq),
+                  FOREIGN KEY(session_id,seq) REFERENCES chunks(session_id,seq));
                 CREATE TABLE IF NOT EXISTS laps(
                   id TEXT PRIMARY KEY, session_id TEXT, number INTEGER, day TEXT, end_ms INTEGER, ms INTEGER,
                   verdict TEXT, credited INTEGER NOT NULL, payload TEXT NOT NULL, UNIQUE(session_id,number),
@@ -160,6 +163,8 @@ public sealed partial class Journal : IDisposable
                 throw new InvalidDataException("Gap or duplicate in journal");
             Execute(db, tx, "INSERT INTO chunks VALUES($0,$1,$2,$3,$4,$5)",
                 run.Id, first.Sequence, batch.Frames.Length, digest, first.Raw.UtcMs, batch.Frames[^1].Raw.UtcMs);
+            Execute(db, tx, "INSERT INTO sidecars VALUES($0,$1,$2)", run.Id, first.Sequence,
+                FileDigest(FileFor(run.Id, first.Sequence, true)));
         }
         foreach (var l in batch.Laps)
         {
