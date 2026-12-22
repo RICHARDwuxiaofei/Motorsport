@@ -14,6 +14,10 @@ The project's own license is undecided. This page records dependency provenance.
 | [K4os LZ4](https://github.com/MiloszKrajewski/K4os.Compression.LZ4/blob/master/LICENSE), [ZstdSharp.Port](https://github.com/oleg-st/ZstdSharp) | MIT | Parquet codecs |
 | [Snappier](https://github.com/brantburnett/Snappier) | BSD-3-Clause | Parquet codec |
 | [React, React DOM, Scheduler](https://github.com/facebook/react), [GridStack](https://github.com/gridstack/gridstack.js), [uPlot](https://github.com/leeoniya/uPlot) | MIT | View, layout and charts |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), [Barlow Condensed](https://github.com/jpt/barlow) via Fontsource | OFL-1.1 | Self-hosted UI fonts, unmodified |
+| [Lucide React](https://github.com/lucide-icons/lucide) | ISC and MIT for inherited glyphs | UI icons |
+
+The web build collects the original copyright and license notices from installed runtime packages into wwwroot/web-notices.txt. It is available at the local /notices endpoint. No font CDN or remote script is used.
 
 The authoritative resolved versions and integrity values are the per-project packages.lock.json files and the web package-lock.json. The Vite build graph includes MIT, Apache-2.0, ISC, BSD-3-Clause and MPL-2.0 packages. Lightning CSS and platform packages are unmodified build tools under MPL-2.0. Playwright and TypeScript are Apache-2.0 development tools. Gitleaks is an external MIT tool. These tools do not ship as client dependencies.
 

@@ -13,7 +13,7 @@ internal static partial class Api
         ? Results.File(Path.Combine(Root, "index.html"), "text/html; charset=utf-8")
         : Results.Text("Build the web client and restart Nagi Motorsport.", statusCode: 503);
 
-    [GeneratedRegex(@"^[a-zA-Z0-9_-]{1,128}\.(js|css|woff2|svg|png)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-zA-Z0-9_-]{1,128}\.(js|css|woff2?|svg|png)$", RegexOptions.CultureInvariant)]
     private static partial Regex AssetName();
     private static IResult Asset(string name)
     {
@@ -23,7 +23,7 @@ internal static partial class Api
         return Results.File(path, Path.GetExtension(name) switch
         {
             ".js" => "text/javascript", ".css" => "text/css", ".svg" => "image/svg+xml",
-            ".woff2" => "font/woff2", _ => "image/png"
+            ".woff2" => "font/woff2", ".woff" => "font/woff", _ => "image/png"
         });
     }
 
@@ -35,6 +35,7 @@ internal static partial class Api
     public static void Register(WebApplication app)
     {
         app.MapGet("/", () => Results.Redirect("/dashboard"));
+        app.MapGet("/notices", () => Results.File(Path.Combine(Root, "web-notices.txt"), "text/plain; charset=utf-8"));
         foreach (var path in new[] { "/dashboard", "/editor", "/history", "/history/session/{id}",
                      "/history/lap/{id}", "/challenge", "/settings", "/debug", "/overlay/editor" })
             app.MapGet(path, Shell);

@@ -1,0 +1,22 @@
+.page { flex: 1; min-height: 0; overflow: auto; padding: clamp(18px, 2.1vw, 60px) max(3vw,(100vw - 1780px)/2) 4em; scrollbar-color: #3c4c60 var(--bg) }
+.page-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.65em; gap: 1em; flex-wrap: wrap }
+.page-heading p { font: 600 1rem var(--narrow); letter-spacing: .14em; color: var(--red); margin-bottom: .4em }
+.page-heading h1 { font-size: 1.86rem; font-weight: 650; line-height: 1.3 }
+.controls { flex-wrap: wrap }
+.health-line { display: flex; align-items: center; flex-wrap: wrap; gap: .7em; background: #192534; border: 1px solid #28425d;
+  padding: 1em 1.28em; margin-bottom: 1.25em; border-radius: 6px; color: #9fccff }
+.health-line span { color: #b3c6da; font-size: .92em }
+.card-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 1.25em }
+.card { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1.3em 1.5em }
+.card h2 { font-size: 1.06em; font-weight: 600; display: flex; align-items: center; gap: .58em; margin-bottom: .9em }
+.card h2 svg { color: #95a7be }
+.info-card dl>div,.timeline>div { border-top: 1px solid #293342; display: flex; justify-content: space-between; align-items: center;
+  padding: .68em 0; gap: 1em; font-size: .92em }
+.info-card dt { color: var(--mute); flex-shrink: 0 }
+.info-card dd { font: 500 .95em var(--mono); text-align: right; overflow-wrap: anywhere }
+.timeline { margin-top: 1.25em }
+.timeline>div { justify-content: flex-start; color: var(--mute) }
+.timeline b { color: var(--ink) }
+.explain { color: var(--mute); font-size: .9em; line-height: 1.8; margin: .8em 0 }
+@media(max-width:1300px) { .card-grid { grid-template-columns: repeat(2,minmax(0,1fr)) } }
+@media(max-width:790px) { .card-grid { grid-template-columns: minmax(0,1fr) } }
