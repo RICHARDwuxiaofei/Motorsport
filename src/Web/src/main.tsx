@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Activity, CarFront, Flag, LayoutDashboard, Maximize, Minimize, MonitorPlay } from 'lucide-react'
+import { Activity, CarFront, Flag, LayoutDashboard, Maximize, Minimize, MonitorPlay, PanelsTopLeft } from 'lucide-react'
 import '@fontsource-variable/jetbrains-mono'
 import '@fontsource/barlow-condensed/latin-600.css'
 import '@fontsource/barlow-condensed/latin-700-italic.css'
@@ -14,8 +14,10 @@ import './board.css'
 import './pages.css'
 
 const path = location.pathname.replace(/\/$/, '') || '/dashboard'
+const Editor = lazy(() => import('./Editor'))
 const sections = [
   ['/dashboard', '仪表盘', LayoutDashboard],
+  ['/editor', '布局编辑', PanelsTopLeft],
   ['/overlay', '直播输出', MonitorPlay],
   ['/debug', '采集诊断', Activity]
 ] as const
@@ -57,15 +59,20 @@ function Header() {
       {l.recording && <span className="red"><i className="dot"/>REC</span>}
     </div>
     <i className="divider"/>
-    <nav>{sections.map(([href, title, Icon]) => <a className={'icon-btn' + (path === href ? ' current' : '')} key={href}
-      href={href} title={title} aria-label={title} target={href === '/overlay' ? '_blank' : undefined} rel="noreferrer">
-      <Icon/><span className="tooltip">{title}</span></a>)}
+    <nav>{sections.map(([href, title, Icon]) => {
+      const current = path === href || (href === '/editor' && path === '/overlay/editor')
+      return <a className={'icon-btn' + (current ? ' current' : '')} key={href}
+        href={href} title={title} aria-label={title} target={href === '/overlay' ? '_blank' : undefined} rel="noreferrer">
+        <Icon/><span className="tooltip">{title}</span></a>
+    })}
       <i className="divider"/><Fullscreen/>
     </nav>
   </header>
 }
 
 function Page() {
+  if (path === '/editor' || path === '/overlay/editor')
+    return <Suspense fallback={<main className="page">加载布局工具…</main>}><Editor overlay={path === '/overlay/editor'}/></Suspense>
   if (path === '/debug') return <Debug/>
   return <Dashboard/>
 }
