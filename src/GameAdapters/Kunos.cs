@@ -70,6 +70,20 @@ public static class Kunos
         var predicted = g.Int(192, 1, 86400000);
         var timed = current is > 0;
         var hp = g.Float(84, 0, 1);
+        var gGear = g.Short(68, 0, 16);
+        var resolvedGear = (phase == Phase.Paused || gear == 0) && gGear is > 0 ? gGear : gear ?? gGear;
+        var resolvedSpeed = phase == Phase.Paused && speed is null or 0 ? g.Short(58, 0, 800) ?? speed : speed;
+        var resolvedRpm = phase == Phase.Paused && rpm is null or 0 ? g.UShort(40, 0, 50000) ?? rpm : rpm;
+        var tcFlag = p.Flag(672);
+        var tcFloat = p.Float(204, 0, 1);
+        var tcHud = g.Bool(45);
+        bool? tcActive = tcFlag == true || tcFloat > 0 || tcHud == true ? true
+            : tcFlag == false || tcFloat == 0 || tcHud == false ? false : null;
+        var absFlag = p.Flag(676);
+        var absFloat = p.Float(252, 0, 1);
+        var absHud = g.Bool(46);
+        bool? absActive = absFlag == true || absFloat > 0 || absHud == true ? true
+            : absFlag == false || absFloat == 0 || absHud == false ? false : null;
         var physSteer = p.Float(24, -40, 40);
         var steerDeg = g.Int(156, -1800, 1800);
         double? steer = steerDeg is not null and not 0 ? steerDeg
@@ -85,6 +99,7 @@ public static class Kunos
         }
         return sample with
         {
+            Speed = resolvedSpeed, Rpm = resolvedRpm, Gear = resolvedGear - 1,
             PlayerControlled = own == false || sample.PlayerControlled == false ? false :
                 own == true && sample.PlayerControlled == true ? true : null,
             Handbrake = hp, Steer = steer, SteeringInput = steerInput,
@@ -95,7 +110,7 @@ public static class Kunos
             TyreMiddle = sample.TyreMiddle ?? EvoTyres(28, -80, 500),
             TyreOutside = sample.TyreOutside ?? EvoTyres(32, -80, 500),
             MaxRpm = p.Int(588, 100, 50000), SlipRatio = p.Floats(640), SlipAngleRad = p.Floats(656),
-            TcActive = p.Flag(672), AbsActive = p.Flag(676),
+            TcActive = tcActive, AbsActive = absActive,
             SuspensionDamage = p.Floats(680), TyreSurface = p.Floats(696, 4, -80, 500, true),
             Coolant = p.Float(712, 1, 300) ?? g.Byte(116, 200),
             FuelPressure = g.Float(112, 0.01, 1000), BatteryVoltage = g.Float(1472, 0.01, 2000),

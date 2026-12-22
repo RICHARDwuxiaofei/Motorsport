@@ -47,6 +47,32 @@ Run("EVO graphics fallbacks cover steer_degrees, SMEvoTyreState and lap_length_k
     Is(ChallengeRules.Eligible(s.Info), "fallback length still matches GP");
 });
 
+Run("EVO paused zeroed physics preserves graphics gear/speed/rpm and detects TC/ABS", () =>
+{
+    var r = Evo();
+    I(r.Graphics, 4, 3); // AC_PAUSE
+    I(r.Physics, 16, 0); // EVO zeros physics gear while paused
+    F(r.Physics, 28, 0); // EVO zeros physics speed while paused
+    I(r.Physics, 20, 0); // EVO zeros physics rpm while paused
+    r.Graphics[68] = 4; r.Graphics[69] = 0; // g.gear_int = 4 (3rd gear)
+    r.Graphics[58] = 112; r.Graphics[59] = 0; // g.display_speed_kmh = 112
+    r.Graphics[40] = 0x98; r.Graphics[41] = 0x1A; // g.rpm = 6808
+    var paused = Kunos.Decode(r);
+    Equal(Phase.Paused, paused.Phase);
+    Equal(3, paused.Gear); // NOT -1 (R)!
+    Equal(112.0, paused.Speed);
+    Equal(6808, paused.Rpm);
+
+    I(r.Graphics, 4, 2); // AC_LIVE
+    I(r.Physics, 16, 0); r.Graphics[68] = 0; // Real reverse: both 0
+    Equal(-1, Kunos.Decode(r).Gear);
+    I(r.Physics, 672, 0); I(r.Physics, 676, 0);
+    F(r.Physics, 204, 0.45f); F(r.Physics, 252, 0.8f);
+    var aids = Kunos.Decode(r);
+    Equal(true, aids.TcActive);
+    Equal(true, aids.AbsActive);
+});
+
 Run("Reject unknown, non-finite, observer, damaged and missing data", () =>
 {
     var r = Evo();

@@ -15,6 +15,20 @@ internal readonly struct Page(byte[] bytes)
         return n >= min && n <= max ? n : null;
     }
 
+    public int? Short(int at, int min = short.MinValue, int max = short.MaxValue)
+    {
+        if (at < 0 || at + 2 > Size) return null;
+        short n = BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(at, 2));
+        return n >= min && n <= max ? n : null;
+    }
+
+    public int? UShort(int at, int min = 0, int max = ushort.MaxValue)
+    {
+        if (at < 0 || at + 2 > Size) return null;
+        ushort n = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(at, 2));
+        return n >= min && n <= max ? n : null;
+    }
+
     public int? Byte(int at, int max = 255) =>
         at >= 0 && at < Size && bytes[at] <= max ? bytes[at] : null;
     public bool? Bool(int at) => Byte(at) switch { 0 => false, 1 => true, _ => null };

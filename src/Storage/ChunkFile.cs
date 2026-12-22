@@ -18,7 +18,7 @@ public static class ChunkFile
 {
     private static ReadOnlySpan<byte> Magic => "NAGIM001"u8;
     public const int MaxRecords = 120;
-    private const int MaxPage = 128 * 1024;
+    private const int MaxPage = 1024 * 1024;
     private const int MaxBytes = 80 * 1024 * 1024;
     private const int MaxMetadata = 2 * 1024 * 1024;
 

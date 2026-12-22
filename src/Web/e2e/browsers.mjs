@@ -207,16 +207,26 @@ try {
   console.log('PASS diagnostics and pause / disconnect / reconnect controls')
 
   await visit('/dashboard')
+  await page.locator('.map-shape').waitFor()
+  await page.waitForFunction(() => document.querySelector('.timer-digits')?.textContent.includes(':'))
   await svc.stop()
-  await page.getByText('后台连接中断，正在重连').waitFor()
-  assert.equal(await page.locator('.timer-digits').innerText(),'N/A')
-  assert.equal(await page.locator('.velocity b').innerText(),'N/A')
+  await page.getByText('后台连接中断，画面已冻结 · 正在重连').waitFor()
+  const frozenTimer = await page.locator('.timer-digits').innerText()
+  const frozenSpeed = await page.locator('.velocity b').innerText()
+  assert.ok(frozenTimer.includes(':'), 'expected frozen lap timer instead of ' + frozenTimer)
+  assert.notEqual(frozenSpeed, 'N/A')
+  await delay(350)
+  assert.equal(await page.locator('.timer-digits').innerText(), frozenTimer)
+  assert.equal(await page.locator('.velocity b').innerText(), frozenSpeed)
   svc = await start(data, ['--demo'], svc.port)
   await page.locator('.map-shape').waitFor({timeout:30000})
-  await page.waitForFunction(() => document.querySelector('.timer-digits')?.textContent.includes(':'))
+  await page.waitForFunction(prev => {
+    const now = document.querySelector('.timer-digits')?.textContent
+    return !!now && now.includes(':') && now !== prev
+  }, frozenTimer)
   assert.equal((await svc.get('/api/challenge')).state.count,0)
   assert.deepEqual(errors.filter(x => !/WebSocket connection|ERR_CONNECTION_REFUSED/.test(x)),[])
-  console.log('PASS stale values clear, browser reattaches to a fresh host generation')
+  console.log('PASS disconnect freezes last values cleanly, browser reattaches to a fresh host generation')
 } finally {
   await browser?.close()
   await svc.stop()

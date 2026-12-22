@@ -32,43 +32,64 @@ export const changes = channel('')
 export const events = channel<Event[]>([])
 export const trace: TraceRow[] = []
 
-let pending: DriveFrame | null = null, painting = false, lastMap = 0
+let pending: DriveFrame | null = null, painting = false, lastMap = 0, lastSessionId: string | undefined
 function paint(now: number) {
   painting = false
+  if (!pending) return
   drive.set(pending)
-  if (!pending?.data || now - lastMap >= 38 || pending.phase !== 'Live') {
+  if (!pending.data || now - lastMap >= 38 || pending.phase !== 'Live') {
     position.set(pending)
     lastMap = now
   }
 }
-function empty() {
+function resetAll() {
   pending = null
+  lastSessionId = undefined
   drive.set(null)
   position.set(null)
   vehicle.set(null)
+  session.set(null)
+  stats.set(null)
+  route.set(null)
+  diag.set(null)
+  events.set([])
   trace.length = 0
 }
 function update(message: Message) {
   const current = link.get()
   switch (message.type) {
     case 'hello':
-      empty()
-      session.set(null); stats.set(null); route.set(null); diag.set(null); events.set([])
+      // Only clear frozen visuals if switching capture modes (e.g. Demo <-> Practice).
+      if (current.mode && current.mode !== message.mode) resetAll()
       link.set({ connected: true, mode: message.mode, phase: 'Waiting', recording: false, generation: message.generation })
       break
-    case 'session': session.set(message.data); empty(); route.set(null); events.set([]); break
-    case 'vehicle': vehicle.set(message.data); break
-    case 'stats': stats.set(message); break
+    case 'session':
+      if (message.data) {
+        const prev = session.get()
+        session.set(message.data)
+        if (prev && (prev.game !== message.data.game || prev.track !== message.data.track || prev.layout !== message.data.layout)) {
+          route.set(null)
+          trace.length = 0
+        }
+        events.set([])
+      }
+      break
+    case 'vehicle': if (message.data) vehicle.set(message.data); break
+    case 'stats': if (message.data) stats.set(message); break
     case 'diagnostics': diag.set(message); break
     case 'event': events.set([message.data, ...events.get()].slice(0, 12)); break
-    case 'map': route.set(message.data); break
+    case 'map': if (message.data) route.set(message.data); break
     case 'layout': changes.set(current.generation + '-' + message.version); break
     case 'drive': {
       const { phase, source, recording = false, data: d, time } = message
       if (current.phase !== phase || current.source !== source || current.recording !== recording)
         link.set({ ...current, phase, source, recording })
-      if (message.sessionId !== pending?.sessionId || !d) empty()
-      if (!viewer && d && phase === 'Live' && time != null && message.sequence !== pending?.sequence) {
+      if (!d) break
+      if (message.sessionId && message.sessionId !== lastSessionId) {
+        if (lastSessionId !== undefined) trace.length = 0
+        lastSessionId = message.sessionId
+      }
+      if (!viewer && phase === 'Live' && time != null && message.sequence !== pending?.sequence) {
         const sec = time / 1000
         const prev = trace.length ? trace[trace.length - 1][0] : -Infinity
         if (sec < prev - 0.5) trace.length = 0
@@ -88,7 +109,7 @@ export function connect() {
   let ws: WebSocket, retry = 300, activity = 0, lastDrive = 0, active = true, timer = 0
   function disconnected() {
     if (!active) return
-    empty(); session.set(null); route.set(null); diag.set(null); stats.set(null)
+    // Keep last frame, map, tyres and curve frozen on screen while clearly signalling disconnect.
     link.set({ ...link.get(), connected: false, recording: false, phase: 'Disconnected' })
     window.clearTimeout(timer)
     timer = window.setTimeout(open, retry)
@@ -116,7 +137,6 @@ export function connect() {
       ws.close()
       disconnected()
     } else if (now - lastDrive > 2000 && link.get().phase === 'Live') {
-      empty()
       link.set({ ...link.get(), phase: 'Stale', recording: false })
     }
   }, 500)

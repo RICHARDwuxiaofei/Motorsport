@@ -2,7 +2,7 @@ import { AlertTriangle, HardDrive, Radio, WifiOff } from 'lucide-react'
 import { displayMode, na, num, phaseName, present, reason } from './format'
 import { defaults, selected, validBook } from './layouts'
 import type { Book, Tile } from './layouts'
-import { changes, diag, link, stats, useData, viewer } from './stream'
+import { changes, diag, drive, link, stats, useData, viewer } from './stream'
 import { Widget } from './Widgets'
 
 const standard = defaults(viewer)
@@ -39,9 +39,16 @@ export function Footer() {
 export function SignalNotice() {
   const l = link.use()
   const d = diag.use()
+  const frozen = !!drive.use()?.data
   const error = !viewer && d?.error
-  const notice = !l.connected ? '后台连接中断，正在重连' : error ? reason[error] ?? error : l.phase === 'Waiting'
-    ? (l.mode === 'Demo' ? '正在准备演示数据' : '等待游戏启动或进入赛道') : l.phase !== 'Live' ? phaseName[l.phase] : null
+  const notice = !l.connected
+    ? (frozen ? '后台连接中断，画面已冻结 · 正在重连' : '后台连接中断，正在重连')
+    : error ? reason[error] ?? error
+    : l.phase === 'Waiting'
+      ? (frozen ? '等待游戏重新接入 · 画面已冻结' : l.mode === 'Demo' ? '正在准备演示数据' : '等待游戏启动或进入赛道')
+      : l.phase === 'Disconnected' || l.phase === 'Stale'
+        ? (frozen ? `${phaseName[l.phase]} · 画面已冻结` : phaseName[l.phase])
+        : l.phase !== 'Live' ? phaseName[l.phase] : null
   return notice && <div className={'notice ' + (l.phase === 'Waiting' || l.phase === 'Paused' ? '' : 'warn')} role="status">
     {!l.connected ? <WifiOff/> : <AlertTriangle/>}{notice}</div>
 }
