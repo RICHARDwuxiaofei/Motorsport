@@ -1,0 +1,78 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace Nagi.Launcher;
+
+internal static class Program
+{
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        if (args.Length == 2 && args[0] == "--write-ico")
+        {
+            IconFactory.WriteIcoFile(args[1]);
+            return 0;
+        }
+
+        string? screenshotPath = args.Length == 2 && args[0] == "--screenshot" ? args[1] : null;
+        Mutex? single = null;
+        if (screenshotPath == null)
+        {
+            single = new Mutex(true, @"Local\NagiMotorsportLauncher", out bool created);
+            if (!created)
+            {
+                FocusExistingWindow();
+                return 0;
+            }
+        }
+
+        try
+        {
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            var win = new MainWindow(ConfigStore.FindRepoRoot());
+            if (screenshotPath != null)
+            {
+                win.ShowActivated = false;
+                win.ShowInTaskbar = false;
+                win.WindowStartupLocation = WindowStartupLocation.Manual;
+                win.Left = -32000;
+                win.Top = -32000;
+                win.Loaded += (_, _) =>
+                {
+                    var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+                    timer.Tick += (_, _) =>
+                    {
+                        timer.Stop();
+                        win.CaptureWindowPng(screenshotPath);
+                        win.Close();
+                    };
+                    timer.Start();
+                };
+            }
+            app.Run(win);
+            return 0;
+        }
+        finally
+        {
+            single?.Dispose();
+        }
+    }
+
+    private static void FocusExistingWindow()
+    {
+        var hwnd = FindWindowW(null, "Nagi Motorsport · 统一启动控制台");
+        if (hwnd == IntPtr.Zero) return;
+        ShowWindow(hwnd, 9); // SW_RESTORE
+        SetForegroundWindow(hwnd);
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindowW(string? lpClassName, string lpWindowName);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+}

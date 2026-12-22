@@ -4,6 +4,7 @@
     <Project Path="src/GameAdapters/GameAdapters.csproj" />
     <Project Path="src/Storage/Storage.csproj" />
     <Project Path="src/Server/Server.csproj" />
+    <Project Path="src/Launcher/Launcher.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Checks/Checks.csproj" />

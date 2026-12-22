@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [switch]$SkipRestore,
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$SkipLauncher
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -60,6 +61,20 @@ try {
     }
     & $dotnet build src/Server/Server.csproj -c Release --no-restore
     if ($LASTEXITCODE) { throw '.NET server build failed.' }
+
+    if (-not $SkipLauncher) {
+        if (Get-Process -Name 'NagiLauncher' -ErrorAction SilentlyContinue) {
+            Write-Host '[Launcher] NagiLauncher.exe is running; skipping launcher rebuild (close it or pass -SkipLauncher).'
+        } else {
+            Write-Host '[Launcher] Building desktop launcher...'
+            if (-not $SkipRestore) {
+                & $dotnet restore src/Launcher/Launcher.csproj --locked-mode
+                if ($LASTEXITCODE) { throw 'Launcher restore failed.' }
+            }
+            & $dotnet build src/Launcher/Launcher.csproj -c Release --no-restore
+            if ($LASTEXITCODE) { throw 'Launcher build failed.' }
+        }
+    }
 
     if (-not $SkipTests) {
         Write-Host '[Verify] Running core automated checks...'

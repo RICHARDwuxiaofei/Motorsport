@@ -21,9 +21,19 @@
 - Node.js 22+ and npm (for building the React / Vite frontend)
 - *(Optional)* .NET Framework 4.8 Developer Pack + local SimHub installation, only if building the optional SimHub Bridge
 
-### One-Click Start & Stop
+### Desktop Launcher & One-Click Start / Stop
 
-Run PowerShell in the repository root. `Start-NagiMotorsport.ps1` automatically builds the frontend and server on first run, starts the background service, waits until ready, and opens the dashboard:
+For daily driving, you can launch everything from the native Windows dark control panel (**Nagi Motorsport Launcher**) — choose Practice / Demo / Replay mode, toggle SimHub, DiRT UDP, or LAN overlay, open the dashboard in a frameless app window, copy the transparent OBS URL, and start/stop/rebuild without touching PowerShell:
+
+```powershell
+# Create a "Nagi Motorsport" shortcut on your Desktop (builds the launcher automatically)
+.\Create-DesktopShortcut.ps1
+
+# Or open the desktop launcher directly from PowerShell
+.\Start-NagiLauncher.ps1
+```
+
+You can also run the background service directly from PowerShell in the repository root. `Start-NagiMotorsport.ps1` automatically builds the frontend and server on first run, starts the background service, waits until ready, and opens the dashboard:
 
 ```powershell
 # Start real Practice mode (waits for Assetto Corsa EVO / AC / DiRT / SimHub)
