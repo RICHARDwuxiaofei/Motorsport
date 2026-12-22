@@ -1,12 +1,18 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Activity, CarFront, Flag, LayoutDashboard, Maximize, Minimize, MonitorPlay, PanelsTopLeft } from 'lucide-react'
+import {
+  Activity, CarFront, Flag, History as HistoryIcon, LayoutDashboard, Maximize,
+  Minimize, MonitorPlay, PanelsTopLeft, Settings as SettingsIcon, Trophy
+} from 'lucide-react'
 import '@fontsource-variable/jetbrains-mono'
 import '@fontsource/barlow-condensed/latin-600.css'
 import '@fontsource/barlow-condensed/latin-700-italic.css'
 import { Brand } from './Brand'
+import { Challenge } from './Challenge'
 import { Dashboard } from './Dashboard'
 import { Debug } from './Debug'
+import { History, LapDetail, SessionDetail } from './History'
+import { Settings } from './Settings'
 import { connect, link, session, stats, viewer } from './stream'
 import { displayMode, game, phaseName, track } from './format'
 import './base.css'
@@ -18,7 +24,10 @@ const Editor = lazy(() => import('./Editor'))
 const sections = [
   ['/dashboard', '仪表盘', LayoutDashboard],
   ['/editor', '布局编辑', PanelsTopLeft],
+  ['/history', '历史记录', HistoryIcon],
+  ['/challenge', '千圈挑战', Trophy],
   ['/overlay', '直播输出', MonitorPlay],
+  ['/settings', '系统设置', SettingsIcon],
   ['/debug', '采集诊断', Activity]
 ] as const
 
@@ -60,7 +69,9 @@ function Header() {
     </div>
     <i className="divider"/>
     <nav>{sections.map(([href, title, Icon]) => {
-      const current = path === href || (href === '/editor' && path === '/overlay/editor')
+      const current = path === href ||
+        (href === '/editor' && path === '/overlay/editor') ||
+        (href === '/history' && path.startsWith('/history/'))
       return <a className={'icon-btn' + (current ? ' current' : '')} key={href}
         href={href} title={title} aria-label={title} target={href === '/overlay' ? '_blank' : undefined} rel="noreferrer">
         <Icon/><span className="tooltip">{title}</span></a>
@@ -73,6 +84,13 @@ function Header() {
 function Page() {
   if (path === '/editor' || path === '/overlay/editor')
     return <Suspense fallback={<main className="page">加载布局工具…</main>}><Editor overlay={path === '/overlay/editor'}/></Suspense>
+  if (path === '/history') return <History/>
+  const sessionMatch = path.match(/^\/history\/session\/([^/]+)$/)
+  if (sessionMatch) return <SessionDetail id={decodeURIComponent(sessionMatch[1])}/>
+  const lapMatch = path.match(/^\/history\/lap\/([^/]+)$/)
+  if (lapMatch) return <LapDetail id={decodeURIComponent(lapMatch[1])}/>
+  if (path === '/challenge') return <Challenge/>
+  if (path === '/settings') return <Settings/>
   if (path === '/debug') return <Debug/>
   return <Dashboard/>
 }
@@ -81,7 +99,11 @@ function App() {
   return <><Header/><Page/></>
 }
 
+const pageTitle = path === '/overlay/editor' ? '直播布局编辑'
+  : path.startsWith('/history/session/') ? '会话详情'
+  : path.startsWith('/history/lap/') ? '单圈遥测'
+  : sections.find(([url]) => url === path)?.[1] ?? 'Nagi'
 if (viewer) document.body.classList.add('transparent')
-document.title = (sections.find(([url]) => url === path)?.[1] ?? 'Nagi') + ' · Nagi Motorsport'
+document.title = pageTitle + ' · Nagi Motorsport'
 connect()
 createRoot(document.getElementById('root')!).render(<App/>)

@@ -149,6 +149,48 @@ try {
   assert.equal(await page.locator('.panel').count(), 11)
   console.log('PASS overlay editor drag, add, export, independent persistence and viewer sync')
 
+  await visit('/history')
+  await page.locator('.data-table tbody tr').first().waitFor()
+  assert.ok(await page.locator('.data-table tbody tr').count() >= 2)
+  await inspect('history', 1920, 1080)
+  await inspect('history', 2560, 1440)
+  // Filter by game and navigate into completed Demo session detail
+  await page.getByLabel('按游戏筛选').selectOption('Nagi Simulator')
+  await page.locator('.data-table tbody tr').first().waitFor()
+  const finishedRow = page.locator('.data-table tbody tr', { hasText: '模拟结束' }).first()
+  await finishedRow.getByRole('link', { name: '查看详情' }).click()
+  await page.getByRole('heading', { name: /单圈成绩/ }).waitFor()
+  await page.locator('.trace-plot .plot canvas').first().waitFor()
+  await inspect('session', 1920, 1080)
+  await page.getByRole('button', { name: '校验完整性' }).click()
+  await page.getByText(/完整性校验通过/).waitFor()
+  const [csvDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 CSV' }).click()
+  ])
+  assert.match(csvDl.suggestedFilename(), /\.csv$/)
+  // Navigate to an invalid lap detail page and verify telemetry + trajectory SVG
+  const invalidRow = page.locator('.data-table tbody tr', { hasText: '无效' }).first()
+  await invalidRow.getByRole('link', { name: '单圈遥测' }).click()
+  await page.getByRole('heading', { name: /单圈遥测曲线/ }).waitFor()
+  await page.locator('.trace-plot .plot canvas').first().waitFor()
+  await page.locator('.lap-svg path').first().waitFor()
+  await inspect('lap', 1920, 1080)
+  console.log('PASS history filters, session detail, verify, CSV export and lap telemetry')
+
+  await visit('/challenge')
+  await page.getByRole('heading', { name: /纽博格林 GP GT3 千圈挑战/ }).waitFor()
+  await page.getByText(/隔离模式/).waitFor()
+  assert.ok(await page.getByRole('button', { name: '创建正式挑战' }).isDisabled())
+  await inspect('challenge', 1920, 1080)
+  console.log('PASS challenge rules and demo isolation guard')
+
+  await visit('/settings')
+  await page.getByRole('heading', { name: /系统设置与直播指南/ }).waitFor()
+  await page.getByText('/overlay').first().waitFor()
+  await inspect('settings', 1920, 1080)
+  console.log('PASS settings runtime view and OBS guide')
+
   await visit('/debug')
   await page.getByText('Nagi Simulator',{exact:true}).first().waitFor()
   await inspect('debug',1920,1080,false)

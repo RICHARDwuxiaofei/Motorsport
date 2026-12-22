@@ -1,0 +1,121 @@
+import { useState } from 'react'
+import { CheckCircle2, PauseCircle, PlayCircle, PlusCircle, ShieldAlert, Trophy } from 'lucide-react'
+import { Bar } from './Driving'
+import { clamp, delta, displayMode, na, num, pad, split, stamp, time, tone } from './format'
+import { api, diag, link, useData } from './stream'
+import type { Challenge as ChallengeState, Lap } from './types'
+
+type ChallengeResponse = { state: ChallengeState; laps: Lap[] }
+
+const rules = [
+  ['目标游戏与数据源', 'Assetto Corsa EVO 直接共享内存（不接受 SimHub 独立桥接、回放或 DEMO）'],
+  ['目标赛道与布局', 'Nürburgring GP 大奖赛布局（5000–5300 m，严格排除北环与自由驾驶）'],
+  ['目标车辆组别', 'GT3 认证赛车白名单（排除 GT3 公路版及单一品牌杯赛车型）'],
+  ['单圈有效条件', '游戏明确判定有效、完整起终点过线、非进站、无数据间断或瞬移'],
+  ['模式隔离', '日常试车默认处于普通练习模式；软件重启后自动解除武装，必须手动开启挑战']
+] as const
+
+export function Challenge() {
+  const l = link.use()
+  const d = diag.use()
+  const [rev, setRev] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ text: string; tone?: string }>({ text: '' })
+  const res = useData<ChallengeResponse>('challenge', rev)
+
+  const state = res.data?.state
+  const laps = res.data?.laps ?? []
+  const practice = l.mode === 'Practice'
+  const idle = l.phase === 'Waiting' || l.phase === 'Disconnected'
+  const blocked = !l.connected || !practice || !idle || !d?.ready || !!d?.error || busy
+
+  async function act(action: 'create' | 'start' | 'pause') {
+    setBusy(true)
+    setMsg({ text: '' })
+    try {
+      await api<ChallengeState>('challenge/' + action, 'POST')
+      setRev(v => v + 1)
+      setMsg({
+        text: action === 'create' ? '正式挑战已创建。准备就绪后点击“开启正式挑战模式”。'
+          : action === 'start' ? '正式挑战模式已开启。下一场符合条件的 EVO 练习将计入进度。'
+          : '已切回普通练习模式。既有挑战进度已永久保存。',
+        tone: 'green'
+      })
+    } catch (e) { setMsg({ text: e instanceof Error ? e.message : '操作失败', tone: 'red' }) }
+    finally { setBusy(false) }
+  }
+
+  const pctDone = state ? (state.count / state.target) * 100 : 0
+  return <main className="page">
+    <div className="page-heading">
+      <div><p>OFFICIAL CHALLENGE · 1000 VALID LAPS</p><h1>纽博格林 GP GT3 千圈挑战</h1></div>
+      <div className="controls">
+        {!state?.created && <button className="main" disabled={blocked} onClick={() => act('create')}>
+          <PlusCircle/>创建正式挑战</button>}
+        {state?.created && !state.armed && <button className="main" disabled={blocked} onClick={() => act('start')}>
+          <PlayCircle/>开启正式挑战模式</button>}
+        {state?.armed && <button disabled={blocked} onClick={() => act('pause')}>
+          <PauseCircle/>切回普通练习</button>}
+      </div>
+    </div>
+
+    {!practice && l.mode && <div className="banner amber">
+      <ShieldAlert/>当前处于 {displayMode(l.mode)} 隔离模式，测试数据绝不会污染正式挑战进度，控制按钮已锁定。
+    </div>}
+    {practice && !idle && <div className="banner amber">
+      <ShieldAlert/>当前存在进行中的赛道会话，请先退出赛道后再切换挑战武装状态。
+    </div>}
+    {msg.text && <div className={'banner ' + (msg.tone ?? '')} role="status">{msg.text}</div>}
+
+    <section className="card challenge-hero">
+      <div className="hero-row">
+        <div>
+          <span className="muted">累计认证有效圈</span>
+          <div className="hero-count">
+            <b>{num(state?.count)}</b><span> / {state?.target ?? 1000}</span>
+            <em>{num(pctDone, 1, '%')}</em>
+          </div>
+        </div>
+        <div className="hero-badges">
+          <span className={state?.armed ? 'badge green' : state?.created ? 'badge amber' : 'badge muted'}>
+            {state?.armed ? '挑战模式已开启' : state?.created ? '已创建 · 普通练习待机' : '尚未创建正式挑战'}
+          </span>
+        </div>
+      </div>
+      <Bar value={state ? clamp(state.count / state.target) : 0} color="#ee4751"/>
+      <div className="summary-strip compact">
+        <div className="stat-box"><span>剩余目标</span><b>{state ? Math.max(0, state.target - state.count) : na} 圈</b></div>
+        <div className="stat-box"><span>挑战最佳圈速</span><b className="purple">{time(state?.bestMs)}</b></div>
+        <div className="stat-box"><span>当前数据源模式</span><b>{l.mode ? displayMode(l.mode) : na}</b></div>
+      </div>
+    </section>
+
+    <section className="card info-card">
+      <h2><Trophy/>正式计圈规则</h2>
+      <dl>{rules.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    </section>
+
+    <section className="card table-card">
+      <h2><CheckCircle2/>已计入挑战的有效圈（{laps.length}）</h2>
+      {res.error ? <div className="empty-box red">加载失败：{res.error}</div>
+        : laps.length === 0 ? <div className="empty-box muted">暂无已计入正式挑战的有效圈。普通测试会话不会显示在此处。</div>
+        : <div className="table-wrap"><table className="data-table">
+          <thead><tr>
+            <th>#</th><th>完成时间</th><th>会话圈号</th><th>圈速</th><th>Δ vs 最佳</th>
+            <th>S1</th><th>S2</th><th>S3</th><th/>
+          </tr></thead>
+          <tbody>{laps.map((lap, idx) => <tr key={lap.id}>
+            <td><b>#{laps.length - idx}</b></td>
+            <td><time>{stamp(lap.endMs)}</time></td>
+            <td>LAP {pad(lap.number)}</td>
+            <td><b className="green">{time(lap.timeMs)}</b></td>
+            <td><b className={tone(lap.deltaMs)}>{delta(lap.deltaMs)}</b></td>
+            <td><b>{split(lap.sectors[0])}</b></td>
+            <td><b>{split(lap.sectors[1])}</b></td>
+            <td><b>{split(lap.sectors[2])}</b></td>
+            <td className="action-cell"><a className="button small" href={'/history/lap/' + lap.id}>单圈遥测</a></td>
+          </tr>)}</tbody>
+        </table></div>}
+    </section>
+  </main>
+}
