@@ -130,6 +130,22 @@ Direct shared memory is the primary source for Assetto Corsa EVO and Assetto Cor
 
 ---
 
+## UI Preview (Synthetic DEMO Mode)
+
+All screenshots below are captured in isolated `DEMO` mode (synthetic `Hoshino Circuit`, zero personal machine data, PNG metadata stripped).
+
+| Driver Dashboard (`/dashboard`) | Transparent OBS Overlay (`/overlay`) |
+| --- | --- |
+| ![Driver Dashboard](docs/screenshots/dashboard-demo.png) | ![OBS Overlay](docs/screenshots/overlay-demo.png) |
+
+| GridStack Layout Editor (`/editor`) | Lap Telemetry & Path (`/history/lap/:id`) |
+| --- | --- |
+| ![Layout Editor](docs/screenshots/editor-demo.png) | ![Lap Telemetry](docs/screenshots/lap-telemetry-demo.png) |
+
+![1000-Lap Challenge](docs/screenshots/challenge-demo.png)
+
+---
+
 ## Documentation
 
 - [Architecture & Data Flow](docs/architecture.md)
