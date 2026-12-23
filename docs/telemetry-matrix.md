@@ -10,7 +10,7 @@ Every missing or unavailable field is stored as `null` and rendered as `N/A`. Na
 - **Derived**: Calculated by `LapTracker`, `RouteBuilder`, or `Journal` from valid recorded frames.
 - **N/A**: Not exposed by the source; remains `null`.
 
-> **Verification boundary**: All decoders below are covered by automated synthetic tests (`tests/Checks`). Live in-car field alignment against Assetto Corsa EVO `0.10.2` requires real driving verification — see [real-game-verification.md](real-game-verification.md).
+> **Evidence for EVO 0.10.2.** A local review of real practice archives confirmed readable inputs, position, lap timing, both validity states and GP route reconstruction. These observations do not certify every offset against the HUD or prove an eligible GT3 challenge. The [checklist](real-game-verification.md) separates recorded evidence from synthetic coverage and pending checks.
 
 ---
 
@@ -24,14 +24,14 @@ Every missing or unavailable field is stored as `null` and rendered as `N/A`. Na
 | `Handbrake` | `0..1` | Direct | N/A | N/A | Bridge |
 | `Steer` | `deg` | Direct (`steer_degrees` at 156 -> physics fallback) | Direct | N/A | Bridge |
 | `SteeringInput` | `-1..1` | Direct (`steering_percent` -> physics fallback) | N/A | Direct | Bridge |
-| `Gear` | `-1=R, 0=N, 1+` | Direct | Direct | Direct | Bridge |
+| `Gear` | `-1=R, 0=N, 1+` | Direct with graphics fallback when paused or physics gear is zero | Direct | Direct | Bridge |
 
 ## 2. Vehicle Dynamics
 
 | Field (`Sample`) | Unit | AC EVO (Direct) | AC (Direct) | DiRT 4 / DR / DR2 (UDP/3) | SimHub Bridge |
 | --- | --- | --- | --- | --- | --- |
 | `Speed` | `km/h` | Direct | Direct | Direct | Bridge |
-| `Rpm` | `rpm` | Direct | Direct | Direct | Bridge |
+| `Rpm` | `rpm` | Direct with paused graphics fallback. Out-of-range live RPM stays unavailable | Direct | Direct | Bridge |
 | `MaxRpm` | `rpm` | Direct / Supplement | Direct / Supplement | Direct | Bridge |
 | `Location` (`X, Y, Z`) | `m` | Direct (Player ID match -> 4-wheel contacts fallback) / Supplement | Direct / Supplement | Direct | Bridge |
 | `Progress` | `0..1` | Direct | Direct | Direct (`distance / length`) | Bridge |
@@ -67,7 +67,7 @@ Every missing or unavailable field is stored as `null` and rendered as `N/A`. Na
 | `FuelPressure` / `BatteryVoltage` | `bar` / `V` | Direct | N/A | N/A | Bridge (`BatteryVoltage`) |
 | `Coolant` / `TurboBar` | `°C` / `bar` | Direct | Direct (`TurboBar`) | N/A | Bridge |
 | `Tc` / `Abs` (level) | int | Direct / Supplement | N/A / Supplement | N/A | Bridge |
-| `TcActive` / `AbsActive` | bool | Direct | Direct | N/A | Bridge |
+| `TcActive` / `AbsActive` | bool | Direct from activity flags, intervention values and HUD bits | Direct | N/A | Bridge |
 | `BrakeBias` / `EngineMap` / `EngineBrake` | ratio / int | Direct | Direct (`BrakeBias`, `EngineBrake`) | N/A | Bridge |
 | `Damage` `[5]` / `SuspensionDamage` `[4]` | `0..1` | Direct | Direct (`Damage`) | N/A | N/A |
 
@@ -81,12 +81,15 @@ Every missing or unavailable field is stored as `null` and rendered as `N/A`. Na
 | `PredictedMs` / `IdealMs` | Direct | N/A | N/A | N/A |
 | `Completed` (lap counter) | Direct | Direct | N/A | Bridge |
 | `Sector` / `SplitsMs` `[3]` | Supplement (not yet confirmed on direct EVO 0.10.2) | Direct (`Sector`) / Supplement | N/A | Bridge |
-| `LapValid` | Direct (graphics `3121` / `2849`; verify in-car on `0.10.2`) | N/A (laps marked `Pending`) | N/A (open stage) | Bridge (never overwrites direct) |
+| `LapValid` | Direct graphics flags `3121` / `2849`. Both states observed, exact HUD transition timing pending | N/A (laps marked `Pending`) | N/A (open stage) | Bridge (never overwrites direct) |
 | `InPit` / `InPitBox` / `PitLimiter` | Direct | Direct | N/A | Bridge |
 | `TyresOut` / `Flag` | Direct | Direct | N/A | N/A |
 | `PlayerControlled` | Direct (player handle + AI flag) | Direct (AI flag) | N/A | Bridge (`!Spectating`) |
-| **Today / Personal / Session / Challenge Best & Last Δ** | Derived (SQLite WAL, scoped by Game + Car + Track + Layout) | Derived | Derived | Derived |
-| **1000-Lap GP GT3 Challenge Credit** | **Eligible** (when manually armed, GP layout, GT3 whitelist, `Valid`) | Excluded | Excluded | Excluded |
+| **Today / personal / session best and last delta** | Derived by game, car, track and layout | Derived | Derived | Derived |
+| **Official 1000-lap GP GT3 count and best** | Armed direct EVO session, confirmed closed GP layout of 5000–5300 m, recognized GT3 race car and game-confirmed valid lap | Excluded | Excluded | Excluded |
+| **Training complete count and best** | Same session criteria. Adds complete game-invalid laps with confirmed timing. No inferred cause of invalidation | Excluded | Excluded | Excluded |
+
+The driver can choose which series appears in the dashboard and spectator widget. Neither series accepts ordinary practice, Demo, Replay, unconfirmed finishes, gaps, pit laps or AI driving. See the [storage codes and API contract](architecture.md#3-lap-validation--1000-lap-challenge-isolation).
 
 ## 5. Session, Environment & Hardware
 

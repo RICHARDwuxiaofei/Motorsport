@@ -6,14 +6,17 @@
 - Initialized the local-first public repository with `.gitignore`, Git hooks, `scripts/public_check.py`, and Gitleaks history scanning.
 - Implemented read-only Windows shared-memory readers for Assetto Corsa EVO (`Local\acevo_pmf_*`) and Assetto Corsa (`Local\acpmf_*`) with per-page freshness checks and torn-frame rejection.
 - Added monotonic 60 Hz sampling ceiling (`SamplingClock`), optional SimHub `.NET Framework 4.8` Named Pipe bridge (`src/SimHubBridge`), DiRT UDP `extradata=3` decoder, isolated synthetic Demo circuit, and offline L0 recording playback.
-- Implemented `LapTracker` with crossing correlation, pre-crossing invalidation latching, discontinuity handling, `RouteBuilder` world-coordinate track maps, and manual Nürburgring GP GT3 1000-lap challenge rules with lossless switching between **Completed** (full flying laps including minor white-line cuts) and **ValidOnly** (strict game-valid) counting rules alongside dual counters.
-- Verified live Assetto Corsa EVO `0.10.2` shared memory (`Local\acevo_pmf_*`): fixed zeroed-physics gear/speed/RPM fallback during pause/pit box, TC/ABS active decoding, and 1 MiB page cap.
+- Added correlated finish detection, pre-crossing invalidation, route reconstruction and the manually armed Nürburgring GP GT3 challenge. Reject unconfirmed circuit lengths and show live qualification on the driver page and launcher.
+- Kept official progress and best times strictly game-valid. The training view also shows fully timed invalid laps. Selecting a view changes the labeled dashboard, viewer and history projection without rewriting stored verdicts. Existing clients using `state.count` receive the official total in both views. Use `completedCount` and `completedBestMs` for training.
+- Read real Assetto Corsa EVO 0.10.2 practice archives back locally and checked continuity and derived file integrity. Added paused gear, speed and RPM fallbacks, TC/ABS activity decoding and a 1 MiB page cap. Live GT3 challenge acceptance remains open.
 
 ### Storage & Local Service
 - Implemented three-tier storage: L0 Brotli-compressed raw chunks with SHA-256 digests, L1 typed Parquet & CSV exports, and L2 SQLite WAL history with crash recovery, integrity verification, L1 re-parsing, and automatic schema migration for challenge counting rules.
 - Built the decoupled ASP.NET Core local service (`src/Server`) with bounded 120-frame backpressure channel, multi-rate WebSocket streams (`/ws/driver`, redacted `/ws/overlay`), strict loopback vs optional private-LAN viewer isolation, server-side layout storage, and 1 Hz hardware monitoring.
 
 ### Workstation UI, Editors & Tooling
+- Updated the challenge table on counter or settings changes without repeated full downloads on unchanged ticks. Added browser checks for disqualified vehicles, changed layouts, stale data and viewer labels.
+- Added the Chinese driving guide, isolated GT3 rehearsal instructions and reviewed synthetic screenshots.
 - Protected Windows shutdown against recycled PIDs, stale ports and replacement instances. Added launch and stop checks for PowerShell 5.1 and 7, including paths with spaces.
 - Blocked silent recovery from damaged or externally changed settings. The launcher now keeps a validated backup, preserves displaced originals on recovery and can render a preview without reading user settings.
 - Built the dark engineering workstation UI: live driver `/dashboard` (fullscreen, 17 registered widgets, live track map, uPlot monotone-spline telemetry curve, disconnect freeze preserving last telemetry), transparent `/overlay` for OBS/Bilibili Browser Source, and `/debug` diagnostics.

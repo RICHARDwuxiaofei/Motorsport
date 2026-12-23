@@ -1,5 +1,7 @@
 # Nagi Motorsport
 
+[中文上车指南](docs/quick-start.zh-CN.md) · [Verification checklist](docs/real-game-verification.md) · [Telemetry support](docs/telemetry-matrix.md)
+
 **Nagi Motorsport** is a local-first sim racing telemetry workstation built for Windows x64. It focuses on **Assetto Corsa EVO (P0)** with additional support for **Assetto Corsa (P1)**, **DiRT Rally / DiRT Rally 2.0 / DiRT 4 (P2)**, and an optional **SimHub Bridge** plugin.
 
 - **Local-only telemetry**: zero cloud upload, zero telemetry phone-home, strict separation between personal runtime data and public source code.
@@ -8,7 +10,7 @@
 - **Manual 1000-lap GT3 challenge**: isolated from ordinary practice, Demo, and Replay modes. Only manually armed, game-confirmed valid Assetto Corsa EVO Nürburgring GP GT3 laps are credited.
 - **Engineering workstation UI & transparent OBS Overlay**: dual-screen dark telemetry dashboard, independent GridStack.js drag-and-resize layout editors for driver and broadcast views, historical lap analysis, and an isolated read-only transparent overlay for OBS / Bilibili Live.
 
-> **Status (`v0.1.0` development)**: End-to-end capture service, storage, UI, layout editors, history/lap analysis, challenge tracker, and automated synthetic/browser test suites are implemented. Live in-car validation against Assetto Corsa EVO `0.10.2` is documented in [docs/real-game-verification.md](docs/real-game-verification.md).
+> **v0.1.0 in development.** Real EVO 0.10.2 practice capture, archive readback and GP map reconstruction have been observed. A qualifying in-game GT3 challenge, exact HUD agreement and live broadcast acceptance remain open. See the [verification checklist](docs/real-game-verification.md).
 
 ---
 
@@ -56,6 +58,19 @@ You can also start the service directly from the project root. Pick one of the f
 ```
 
 Use `-NoBrowser` to suppress the browser and `-Foreground` to keep the process in the terminal. Stop the current instance before changing ports. The scripts verify identity, process creation time and port. If a stop is refused, check which instance is running. Use `-Force` only after a graceful stop times out. It can discard the final uncommitted samples and cannot override an identity mismatch.
+
+### Before your first challenge
+
+1. Start Practice. Open `/challenge` between sessions, create the challenge once and arm it. The service starts disarmed after every restart.
+2. In Assetto Corsa EVO select a [supported GT3 race car](src/Core/ChallengeRules.cs) and Nürburgring GP. Watch the header for **正式计圈中**. **挑战待命** means the service is waiting for a qualifying session. Check any car, layout or data source warning before driving.
+3. Complete a flying lap. A confirmed game-valid lap advances the official counter. The challenge page updates as results are committed.
+
+| View | Includes | Effect on the official 1000 |
+| --- | --- | --- |
+| **严格有效圈** · ValidOnly | Confirmed valid laps from qualifying sessions | Advances official progress and can set an official best |
+| **训练完整圈** · Completed | The same valid laps plus fully timed game-invalid laps | Shows the training total and best separately. An invalid result earns no official credit |
+
+The selected view changes the labeled dashboard and broadcast widget and the filtered list. The top of `/challenge` always shows the official total. Switching views does not reclassify stored evidence. For a private test without altering real standings, follow the [isolated rehearsal](docs/real-game-verification.md#2-rehearse-the-challenge-away-from-real-standings).
 
 ### Reproducible Local Build & Automated Verification
 
@@ -158,9 +173,11 @@ Direct shared memory is the primary source for Assetto Corsa EVO and Assetto Cor
 
 ---
 
-## UI Preview (Synthetic DEMO Mode)
+## UI preview
 
-All screenshots below are captured in isolated `DEMO` mode (synthetic `Hoshino Circuit`, zero personal machine data, PNG metadata stripped).
+The Windows launcher preview uses built-in defaults and an offline status. The browser captures use the synthetic Demo circuit. Hardware counters, local paths and personal records are excluded.
+
+![Windows launcher with default settings](docs/screenshots/launcher-preview.png)
 
 | Driver Dashboard (`/dashboard`) | Transparent OBS Overlay (`/overlay`) |
 | --- | --- |

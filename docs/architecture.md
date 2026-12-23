@@ -2,7 +2,7 @@
 
 ## System Overview
 
-Nagi Motorsport runs as a single local Windows process (`src/Server`, ASP.NET Core on .NET 10) hosting the compiled React / TypeScript / Vite static client (`wwwroot/`). Acquisition, persistence, real-time state fan-out, driver UI, and spectator broadcast output are strictly decoupled so a closed or crashed browser never interrupts telemetry recording.
+The ASP.NET Core service owns acquisition, persistence and both HTTP listeners. The optional Windows WPF launcher starts and monitors it. Driver and spectator pages run in separate browser clients. A browser closing does not stop recording.
 
 ```mermaid
 flowchart LR
@@ -31,11 +31,13 @@ flowchart LR
     L2["L2 Index & Totals (SQLite WAL)"]
   end
 
+  WPF["Optional WPF launcher and local scripts"]
   subgraph Serving["Isolated HTTP / WebSocket Listeners"]
     DRV["Loopback 127.0.0.1:5279 (/dashboard, /editor, /history, /challenge, /debug, /ws/driver)"]
     OBS["Optional Viewer Port 5280 (/overlay, /api/viewer/layout, /ws/overlay)"]
   end
 
+  WPF --> DRV
   EVO --> ARB
   AC --> ARB
   DIRT --> ARB
@@ -64,8 +66,10 @@ flowchart LR
 | `src/Server` | ASP.NET Core host (`Program`), CLI/JSON options (`Options`), access & CSP enforcement (`Access`), REST routes (`Api`), capture orchestration (`CaptureService`, `LiveInput`, `Live`), multi-rate WebSocket (`Streaming`), layout persistence (`LayoutStore`), archive export (`Archive`), L0 playback (`Playback`), 1 Hz hardware monitor (`Hardware`) |
 | `src/SimHubBridge` | Optional `.NET Framework 4.8` SimHub plugin (`BridgePlugin`) sending bounded whitelisted JSON over a current-user named pipe |
 | `src/Web` | React 19 + TypeScript + Vite frontend (Dashboard, GridStack Editors, Transparent Overlay, History/Lap analysis with uPlot, Challenge, Settings, Diagnostics) |
+| `src/Launcher` | WPF launcher, configuration recovery, mode selection, live qualification, local status and links |
+| `scripts/ServerProcess.ps1` | Shared Windows process and instance checks for start and stop commands |
 | `tests/Checks` | C# unit & Windows integration checks (real synthetic shared memory, named pipes, Parquet/WAL/recovery, access control) |
-| `tests/` | Node service integration (`service.mjs`) and long-running soak/heap verification (`soak.mjs`) |
+| `tests/` | Service integration (`service.mjs`), two-shell Windows checks (`launcher.mjs`) and concurrent viewer stability checks (`soak.mjs`) |
 
 ---
 
@@ -98,6 +102,18 @@ flowchart LR
   5. Explicit GT3 race car whitelist in `ChallengeRules.IsGt3`
   6. `Verdict.Valid` (`GameConfirmed`: full coverage, no pit entry, player-controlled, zero discontinuities, coherent official lap time)
 
+The server evaluates these conditions once for the recorded session and checks the source, identity and timing again when writing lap results. The driver-only `entry` field on `/api/live` and `stats` distinguishes a pending, disarmed, unqualified or active session. The display does not infer eligibility from the global `armed` flag. Stale data, a changed vehicle or a missing recorder cannot produce an active indication.
+
+| Stored `laps.credited` | Interpretation | Official counter | Training counter |
+| --- | --- | --- | --- |
+| 0 | Ineligible, incomplete or unconfirmed | No | No |
+| 1 | Confirmed valid challenge lap | Yes | Yes |
+| 2 | Timed complete lap marked invalid by the game in an eligible session | No | Yes |
+
+The integer codes are retained for compatibility. Public lap DTOs expose `credited` as a boolean for official results. A legacy code 2 can remain in historical chunks without earning credit. Data recorded before complete-lap evidence was available is never guessed from a positive time alone.
+
+`GET /api/challenge` returns `state` and the list for `state.rule`. The `count`, `validCount` and `bestMs` fields always refer to official game-valid results. `completedCount` and `completedBestMs` include timed complete invalid laps. `ValidOnly` and `Completed` choose which list and labeled widget to display. The training view cannot turn a game-invalid lap into a personal or official record.
+
 ### 4. Multi-Rate Real-Time Streaming & Viewer Isolation
 
 - `Streaming` pushes independent per-client latest-value messages over WebSocket:
@@ -110,7 +126,17 @@ flowchart LR
   - Optional LAN viewer port (`5280`) is disabled by default and, when enabled, permits **only** read-only access to the 4 `ViewerEndpoint` routes from the single configured private IPv4 `viewerAddress`.
   - `/ws/overlay` and `/api/viewer/layout` project dedicated redacted DTOs — never emitting driver diagnostics, hardware stats, local file paths, preset names, private car identifiers, or full `Sample`/`Snapshot` objects.
 
-### 5. Reserved Extension Points (Not Yet Active in v0.1.0)
+The driver challenge page observes the statistics stream and fetches a new ledger on changed totals, creation, arming, view changes and host restart. Repeated identical statistics do not download the table. The spectator stream includes the official count, target and view label. A training total is sent only while that view is selected. Qualification reasons and record identifiers stay on the driver side.
+
+### 5. Windows service lifecycle
+
+The launcher delegates start and stop to the same scripts used from the terminal. The local `/api/instance` endpoint returns the product name, PID, port, mode, readiness and an instance identifier. Startup accepts only its own process. A private state file in `.local` ties the instance to its creation time and executable. The stop request includes the expected instance so a replacement server can reject it. The identifier correlates a process, it is not a credential.
+
+A normal stop lets the server drain its queue. If a tracked process times out and the operator explicitly requests force, the script rechecks the local state and exact server DLL argument before terminating only that process. A foreground process accepts graceful shutdown only. An unverified PID is never a force-stop target.
+
+The launcher treats absent, invalid and externally changed settings differently. It writes to a temporary file and replaces the validated configuration while saving the previous version privately. Restoring a backup preserves a displaced file separately. The screenshot preview uses defaults and skips polling and preference writes.
+
+### 6. Reserved Extension Points (Not Yet Active in v0.1.0)
 
 - `video_links` SQLite table reserves `session_id`, `file_ref`, `platform`, `stream_url`, `replay_url`, `start_utc_ms`, `end_utc_ms`, and `offset_ms`.
 - All frames record both monotonic `MonoUs` and wall-clock `UtcMs` for future video synchronization, distance-aligned corner analysis, DuckDB/Polars batch analytics, and optional public web sync.

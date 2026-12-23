@@ -1,61 +1,65 @@
-# Real-Game Verification Guide & Known Boundaries
+# Verification and driving checklist
 
-Nagi Motorsport v0.1.0 has passed unit, Windows shared-memory/pipe synthetic tests, service integration tests, crash-recovery tests, and Playwright browser verification across `2560×1440`, `1920×1080`, and `1366×768`. **Synthetic tests never replace live driving verification.**
+The current development build has captured real **Assetto Corsa EVO 0.10.2** practice sessions. Local read-only checks found continuous raw frame sequences, matching raw and Parquet digests, readable inputs and lap timing, and a reconstructed GP route. This is evidence of acquisition and persistence. HUD agreement, exact track-limit timing, a qualifying live GT3 challenge and an actual broadcast still need separate checks.
 
-## Verification Status Summary
+## What has been exercised
 
-| Area | Status | Evidence |
+| Area | Evidence | Remaining check |
 | --- | --- | --- |
-| Windows read-only MMF, tear rejection, 60 Hz monotonic clock | Automated PASS | `tests/Checks` using synthetic Windows named mappings |
-| L0 Brotli/SHA-256 chunks, L1 Parquet/CSV, L2 SQLite WAL, crash recovery, verify/reparse | Automated PASS | `tests/Checks` + `tests/service.mjs` (including hard-kill recovery) |
-| SimHub Bridge compilation (`.NET Framework 4.8`) & current-user named pipe | Automated PASS | `Install-SimHubBridge.ps1 -BuildOnly` + `tests/Checks` |
-| Driver Dashboard, GridStack Editors, Transparent OBS Overlay, History/Lap/Challenge/Settings | Automated PASS | Playwright E2E (`src/Web/e2e/browsers.mjs`) + manual screenshot review |
-| LAN viewer isolation & redaction | Automated PASS | `ServerChecks` + `tests/service.mjs` |
-| **Assetto Corsa EVO `0.10.2` live in-car driving** | **Pending real drive** | Requires launching EVO and completing live laps |
-| **Assetto Corsa (AC1) & DiRT 4 live driving** | **Pending real drive** | Requires launching each game |
-| **OBS Studio / Bilibili Live real capture & Dual-PC LAN** | **Pending user setup** | Verified in headless Chromium; test inside live OBS scene |
-| **SimHub live plugin loading** | **Pending user setup** | SimHub installation not present during development |
+| EVO 0.10.2 practice | Real recordings read back locally. The decoder observed both valid and invalid flags. A non-GT3 session stayed outside the challenge. | Compare HUD gear, RPM, speed, steering, aids and timing at matching instants. Verify lap boundaries in a qualifying GT3. |
+| Capture and storage | Synthetic Windows mappings, sampling ceiling, corrupt or missing chunks, WAL recovery, CSV and Parquet export, Replay isolation and restart checks. | Run another drive after a game update. Watch for stale or unsupported fields. |
+| Challenge | Synthetic GP and GT3 qualification, disqualification reasons, faster invalid laps, separate best times, rule persistence and automatic disarming on restart. | Perform the isolated rehearsal below with an actual GT3. |
+| Windows launcher | WPF build and default-only preview. PowerShell 5.1 and 7 run a disposable Demo host from paths containing spaces. Tests reject mismatched ports, instances, stale start times and executables. Damaged configuration and backup recovery are covered. | Interact with the native controls on the intended monitor and scaling setting. |
+| Browser | Playwright checks the driver display at 1366×768, 1920×1080 and 2560×1440, editors, history, transparent viewer and reconnection. A synthetic browser stream verifies live challenge updates. | Check the exact browser-source settings used by the streaming computer. |
+| LAN viewer | Automated address, endpoint, payload and isolation checks. | Check access from the configured second computer and confirm that management routes are unavailable there. |
+| SimHub | Synthetic named pipe, field validation, source matching and isolated plugin compilation against local references. | Load the plugin in a real SimHub installation and compare data. |
+| AC and DiRT | Synthetic AC page and DiRT UDP decoding. | Drive each target game and verify its version, units and connection lifecycle. |
 
----
+No personal session files or driver results are included in this repository.
 
-## Known Limitations & Items to Check During First EVO Drive
+## 1. Verify ordinary practice
 
-1. **EVO `0.10.2` shared-memory struct offsets**: `Kunos.cs` maps the known EVO prefix layout (`Local\acevo_pmf_physics`, `Local\acevo_pmf_graphics`, `Local\acevo_pmf_static`). Kunos updates during Early Access may shift offsets or page sizes. Raw L0 `.nagi` chunks preserve full page bytes so decoders can be adjusted later without losing recorded sessions.
-2. **EVO direct sector timing**: Direct EVO shared memory sector splits are not yet confirmed on `0.10.2` and display `N/A` unless supplemented by SimHub. Nagi Motorsport never fabricates equal-distance fake sectors.
-3. **EVO lap validity timing (`3121` / `2849`)**: Confirm in-car that track-limit cuts invalidate `LapValid` immediately and that `LapTracker` marks the crossed lap `Invalid` rather than `Valid`. If the game does not populate a validity bit on a given build, laps remain `Pending` and are never credited to the 1000-lap challenge.
-4. **EVO GT3 car ID whitelist**: `ChallengeRules.IsGt3` uses an explicit normalized ID whitelist to prevent road cars or cup variants from polluting the 1000-lap GT3 challenge. Check the exact `车辆` string reported on `/debug` for your chosen EVO GT3 car on Nürburgring GP and add its exact identifier to `src/Core/ChallengeRules.cs` if EVO uses a new naming variant.
-5. **DiRT UDP**: DiRT 4 / Rally UDP `extradata=3` does not transmit track names or tyre pressures; those fields remain `N/A` by design.
+1. Start the service in **真实练习**. On `/challenge`, note the current official count and make sure the challenge is disarmed. Use **切回普通练习** between sessions if necessary.
+2. In EVO, enter a solo Nürburgring GP practice. On `/debug`, check for the `ACEVO` source, advancing physics and graphics pages, the expected car, layout and version, and a healthy recording queue. The clock is capped at 60 Hz. Unique-frame frequency can be lower when pages repeat.
+3. On `/dashboard`, compare gear, RPM, speed, throttle, brake and steering with the game. Pause and resume. Verify that the track position moves on the correct layout. A missing or out-of-range value may show `N/A`.
+4. Complete an out-lap, a clean flying lap and a lap the game invalidates. In the history view, check that the pit lap is incomplete and the other verdicts match the HUD. A missing finish signal must leave the result pending.
+5. Return to the menu and check that recording ends. Stop and restart Nagi, open the session in `/history`, inspect lap traces and choose **校验完整性**. The official count must still equal the starting count.
 
----
+## 2. Rehearse the challenge away from real standings
 
-## Step-by-Step First Live Assetto Corsa EVO Test
+Stop the existing service first. Use a fresh, ignored data directory. The commands below are for PowerShell in the repository root.
 
-This procedure runs strictly in **normal Practice mode** and will **not** affect the formal 1000-lap challenge.
+```powershell
+$practiceCheck = Join-Path $PWD ('.local/gt3-check-' + [guid]::NewGuid().ToString('N'))
+.\Start-NagiMotorsport.ps1 -Data $practiceCheck -AppWindow
+```
 
-1. **Start Nagi Motorsport in Practice mode**:
-   ```powershell
-   .\Start-NagiMotorsport.ps1 -AppWindow
-   ```
-   Open `/debug` on your second monitor first. Confirm the top badge shows `练习` (not `DEMO`) and status is `等待游戏`.
+1. Before entering a session, open `/challenge`, choose **创建正式挑战**, then **开启正式挑战模式**. **挑战待命** means that qualification is still pending.
+2. Select direct EVO, a GT3 race car from the [exact model list](../src/Core/ChallengeRules.cs) and the Nürburgring GP circuit. Confirm **正式计圈中**. A road car, a one-make cup variant, the Nordschleife, an open route or an unknown track length must not qualify.
+3. Complete one clean flying lap. After the finish is confirmed and stored, the official and complete counters should each rise by one without a browser refresh. Record the official best locally.
+4. Complete one game-invalidated flying lap with a confirmed finish. Only the training total may rise. The official best and the green credit badge must stay unchanged. Pit, gap, AI, partial and unconfirmed laps do not count in either view.
+5. Exit the session. Switch between **严格有效圈** and **训练完整圈**. Check the dashboard, overlay labels, filtered table and both best times. The official total at the top of `/challenge` must be identical in both views.
+6. Restart using the **same rehearsal directory**. Check persistence and automatic disarming. Stop the rehearsal before returning to the normal data directory.
 
-2. **Launch Assetto Corsa EVO** and enter a solo practice session (e.g. Nürburgring GP in a GT3 car).
+```powershell
+.\Stop-NagiMotorsport.ps1
+.\Start-NagiMotorsport.ps1 -Data $practiceCheck
+# Inspect the rehearsal result, then return to normal practice.
+.\Stop-NagiMotorsport.ps1
+.\Start-NagiMotorsport.ps1
+```
 
-3. **Verify `/debug` live signals**:
-   - Confirm `来源` is `ACEVO` and check reported `物理 / 计时 / 静态 (B)` page sizes.
-   - Check `轮询频率` (`<= 60 Hz`), `唯一帧频率`, `物理页变化`, and `计时页变化`.
-   - Record the exact `车辆` and `赛道` strings shown in `数据源 · SESSION`.
-   - Verify `油门 / 刹车 / 离合` reach `0%`–`100%`, `挡位` matches HUD (`R / N / 1..6`), and steering angle sign matches left/right turn.
-   - Verify `坐标来源` (`Player` or `Contacts`) and world coordinates update smoothly as you drive.
+Rehearsal data is private even under `.local`. Keep it separate from the real database. Starting without `-Data` restores the usual environment or file setting.
 
-4. **Drive at least two full laps**:
-   - Complete **1 clean valid lap** from start/finish to start/finish (not out-lap from pits).
-   - Deliberately trigger a **track-limits invalidation** on a second lap and cross the finish line.
-   - Switch to `/dashboard` on the second screen and verify the track map builds automatically after the first full lap, live delta updates, and the lap flag reflects valid/invalid.
+## 3. Check the broadcast in preview
 
-5. **Exit the session & restart Nagi Motorsport**:
-   - Return to EVO menu / exit EVO, verify `/debug` ends the session cleanly (`STANDBY`).
-   - Run `.\Stop-NagiMotorsport.ps1`, then `.\Start-NagiMotorsport.ps1`.
-   - Open `/history`, verify the session persisted with both the valid lap (`有效`) and invalid lap (`无效`), inspect `/history/lap/:id` telemetry curves, and click `校验完整性`.
-   - Open `/challenge` and verify official challenge progress remains `0 / 1000` (proving practice runs never pollute the formal challenge).
+Use Demo data and a local preview scene. Add the `/overlay` browser source at the intended resolution. Check transparency over moving footage, legibility, selected counter label and reconnect behaviour. The viewer must omit the car identifier, machine statistics and driver controls. If LAN viewing is enabled, repeat from the configured viewer and confirm that `/api/live`, `/api/instance`, `/api/history` and `/ws/driver` remain unavailable. Going live is unnecessary.
 
-> Do not attach raw `.nagi` files, private `config/config.json`, or unredacted game logs to public GitHub issues.
+## Interpretation limits
+
+- EVO page layouts can change. Review decoder assumptions after upgrades, especially graphics validity offsets `3121` and `2849`. A game-invalid flag does not establish why the lap was invalid.
+- Direct EVO sector splits remain unconfirmed. Matching SimHub data may supply them. Equal-distance sectors are never substituted.
+- Rebuilding Parquet updates the derived telemetry columns. It preserves stored lap verdicts and challenge attribution. Old incomplete evidence cannot be upgraded into a clean lap by switching views.
+- DiRT UDP `extradata=3` lacks track names and tyre pressures. Treat those fields as unavailable.
+
+For public issues, describe the game build, field name, expected behaviour and a synthetic reproduction. Keep raw files, private settings, real addresses, logs and identifying screenshots off GitHub.
