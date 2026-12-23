@@ -65,6 +65,46 @@ internal static class LauncherChecks
             doc.Reload();
             Equal(cfg, doc.Value);
         }));
+
+        Run("Native dashboard telemetry client decodes driver stream and freezes on disconnect", () => WithConfig((root, _) =>
+        {
+            // Legacy launcher-prefs without preferNativeDashboard must default to true.
+            var prefsPath = ConfigStore.PrefsPath(root);
+            Directory.CreateDirectory(Path.GetDirectoryName(prefsPath)!);
+            File.WriteAllText(prefsPath, """{"lastMode":"Practice","autoOpenDashboard":true}""");
+            var prefs = ConfigStore.LoadPrefs(root);
+            Is(prefs.PreferNativeDashboard, "default prefers zero-browser native dashboard");
+
+            using var client = new TelemetryClient(5279);
+            void Feed(string json)
+            {
+                var bytes = Encoding.UTF8.GetBytes(json);
+                client.ApplyMessage(bytes, bytes.Length);
+            }
+            Feed("""{"type":"session","data":{"game":"ACEVO","track":"Nurburgring","layout":"Gp Strecke","car":"BMW M4 GT3"}}""");
+            Feed("""{"type":"drive","mode":"Practice","phase":"Live","source":"ACEVO","recording":true,"lap":3,"time":10000,"data":{"speed":214.5,"gear":4,"rpm":7100,"maxRpm":8200,"throttle":0.95,"brake":0.0,"steer":-18.5,"tcActive":true,"absActive":false,"currentMs":42100,"deltaMs":-230,"lapValid":true,"location":{"x":10,"z":20}}}""");
+            Feed("""{"type":"stats","entry":"Active","run":{"challenge":true},"data":{"personalBest":114500,"challenge":{"armed":true,"rule":"Completed","count":5,"completedCount":7,"target":1000}}}""");
+            Feed("""{"type":"map","data":{"complete":true,"open":false,"points":[{"x":0,"z":0},{"x":10,"z":20},{"x":20,"z":0}]}}""");
+            // Subsequent disconnect frame with null data must freeze prior speed/gear/lap values.
+            Feed("""{"type":"drive","mode":"Practice","phase":"Disconnected","recording":false,"lap":3,"data":null}""");
+
+            client.Read(s =>
+            {
+                Equal("Nurburgring", s.Track);
+                Equal("BMW M4 GT3", s.Car);
+                Equal("Disconnected", s.Phase);
+                Is(s.HasDrive, "retains live flag");
+                Equal(214.5, s.Speed);
+                Equal(4, s.Gear);
+                Equal(42100d, s.CurrentMs);
+                Equal(true, s.TcActive);
+                Equal(5, s.ChallengeCount);
+                Equal(7, s.ChallengeCompleted);
+                Equal("Active", s.ChallengeEntry);
+                Equal(3, s.RoutePoints.Length);
+                Equal(1, s.Trace.Count);
+            });
+        }));
     }
 
     private static void WithConfig(Action<string, string> test)

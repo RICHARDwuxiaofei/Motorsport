@@ -32,6 +32,7 @@ internal sealed record LauncherPrefs
     public string LastMode { get; init; } = "Practice";
     public string? LastReplayPath { get; init; }
     public bool AutoOpenDashboard { get; init; } = true;
+    public bool PreferNativeDashboard { get; init; } = true;
     public bool StandaloneAppWindow { get; init; } = true;
     public bool KeepRunningOnClose { get; init; } = true;
 }

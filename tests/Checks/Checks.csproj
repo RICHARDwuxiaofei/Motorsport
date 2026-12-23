@@ -5,6 +5,7 @@
   <ItemGroup>
     <Compile Include="../../src/Launcher/ConfigStore.cs" Link="Launcher/ConfigStore.cs" />
     <Compile Include="../../src/Launcher/ConfigDocument.cs" Link="Launcher/ConfigDocument.cs" />
+    <Compile Include="../../src/Launcher/TelemetryClient.cs" Link="Launcher/TelemetryClient.cs" />
     <ProjectReference Include="../../src/GameAdapters/GameAdapters.csproj" />
     <ProjectReference Include="../../src/Storage/Storage.csproj" />
     <ProjectReference Include="../../src/Server/Server.csproj" />

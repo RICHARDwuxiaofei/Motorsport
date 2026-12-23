@@ -49,10 +49,12 @@ internal sealed class MainWindow : Window
     private readonly Button restartBtn;
     private readonly Button stopBtn;
     private readonly CheckBox autoOpenCheck;
+    private readonly CheckBox preferNativeCheck;
     private readonly CheckBox appWindowCheck;
     private readonly CheckBox keepRunningCheck;
     private readonly List<Button> quickRouteButtons = [];
     private readonly Button copyObsBtn;
+    private NativeDashboardWindow? nativeDashboard;
 
     // Config inputs
     private readonly TextBox portBox;
@@ -89,9 +91,9 @@ internal sealed class MainWindow : Window
 
         Title = "Nagi Motorsport · 统一启动控制台";
         Width = 1080;
-        Height = 790;
+        Height = 815;
         MinWidth = 960;
-        MinHeight = 720;
+        MinHeight = 740;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Palette.Bg;
         Foreground = Palette.Ink;
@@ -100,7 +102,7 @@ internal sealed class MainWindow : Window
         Resources.MergedDictionaries.Add(Palette.BuildTheme());
         Palette.EnableDarkTitleBar(this);
 
-        var shell = new Grid();
+        var shell = new Grid { Background = Palette.Bg };
         shell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Header
         shell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Banner
         shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Body
@@ -267,13 +269,16 @@ internal sealed class MainWindow : Window
         actionGrid.Children.Add(stopBtn);
         ctrlBody.Children.Add(actionGrid);
 
-        autoOpenCheck = new CheckBox { Content = "启动服务后自动打开驾驶主屏", IsChecked = prefs.AutoOpenDashboard, Margin = new Thickness(0, 0, 0, 7) };
-        appWindowCheck = new CheckBox { Content = "使用无边框独立应用窗口打开页面（Edge / Chrome --app）", IsChecked = prefs.StandaloneAppWindow, Margin = new Thickness(0, 0, 0, 7) };
+        autoOpenCheck = new CheckBox { Content = "启动服务后自动打开驾驶主屏", IsChecked = prefs.AutoOpenDashboard, Margin = new Thickness(0, 0, 0, 6) };
+        preferNativeCheck = new CheckBox { Content = "优先使用原生 WPF 驾驶屏（零浏览器套壳，可绑核显 0 占独显显存）", IsChecked = prefs.PreferNativeDashboard, Margin = new Thickness(0, 0, 0, 6) };
+        appWindowCheck = new CheckBox { Content = "网页管理/编辑器使用独立无边框窗口（Edge / Chrome --app）", IsChecked = prefs.StandaloneAppWindow, Margin = new Thickness(0, 0, 0, 6) };
         keepRunningCheck = new CheckBox { Content = "关闭此启动器窗口时，保持后台遥测服务继续运行", IsChecked = prefs.KeepRunningOnClose };
         autoOpenCheck.Click += (_, _) => SavePrefsSilent();
+        preferNativeCheck.Click += (_, _) => SavePrefsSilent();
         appWindowCheck.Click += (_, _) => SavePrefsSilent();
         keepRunningCheck.Click += (_, _) => SavePrefsSilent();
         ctrlBody.Children.Add(autoOpenCheck);
+        ctrlBody.Children.Add(preferNativeCheck);
         ctrlBody.Children.Add(appWindowCheck);
         ctrlBody.Children.Add(keepRunningCheck);
         left.Children.Add(Palette.CardBox(ctrlBody));
@@ -497,6 +502,7 @@ internal sealed class MainWindow : Window
         logHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         logHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         logHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        logHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         logHeader.Children.Add(new TextBlock
         {
             Text = "运行日志与诊断输出",
@@ -505,13 +511,17 @@ internal sealed class MainWindow : Window
             Foreground = Palette.Mute,
             VerticalAlignment = VerticalAlignment.Center
         });
+        var gpuBtn = new Button { Content = "绑定核显省显存", Padding = new Thickness(8, 3, 8, 3), FontSize = 11.5, Margin = new Thickness(0, 0, 6, 0), ToolTip = "复制启动器程序路径并打开 Windows 显示卡设置，将其设为节能（核显）" };
+        gpuBtn.Click += (_, _) => OpenGraphicsSettings();
+        Grid.SetColumn(gpuBtn, 1);
+        logHeader.Children.Add(gpuBtn);
         var openLogsBtn = new Button { Content = "打开日志目录", Padding = new Thickness(8, 3, 8, 3), FontSize = 11.5, Margin = new Thickness(0, 0, 6, 0) };
         openLogsBtn.Click += (_, _) => ProcessControl.OpenFolder(IOPath.Combine(root, ".local"));
-        Grid.SetColumn(openLogsBtn, 1);
+        Grid.SetColumn(openLogsBtn, 2);
         logHeader.Children.Add(openLogsBtn);
         var clearLogBtn = new Button { Content = "清空", Padding = new Thickness(8, 3, 8, 3), FontSize = 11.5 };
         clearLogBtn.Click += (_, _) => logBox?.Clear();
-        Grid.SetColumn(clearLogBtn, 2);
+        Grid.SetColumn(clearLogBtn, 3);
         logHeader.Children.Add(clearLogBtn);
         logGrid.Children.Add(logHeader);
 
@@ -568,7 +578,11 @@ internal sealed class MainWindow : Window
                 else Close();
             }
         };
-        Closed += (_, _) => ctl.Dispose();
+        Closed += (_, _) =>
+        {
+            nativeDashboard?.Close();
+            ctl.Dispose();
+        };
     }
 
     private Border BuildModeCard(LaunchMode mode, string title, string desc, Thickness margin)
@@ -826,6 +840,7 @@ internal sealed class MainWindow : Window
             LastMode = selectedMode.ToString(),
             LastReplayPath = string.IsNullOrWhiteSpace(replayPathBox.Text) ? null : replayPathBox.Text.Trim(),
             AutoOpenDashboard = autoOpenCheck.IsChecked == true,
+            PreferNativeDashboard = preferNativeCheck.IsChecked == true,
             StandaloneAppWindow = appWindowCheck.IsChecked == true,
             KeepRunningOnClose = keepRunningCheck.IsChecked == true
         };
@@ -997,7 +1012,7 @@ internal sealed class MainWindow : Window
         bool running = IsServerRunning();
         if (running && !dirtyConfig && !restartPending && !ModeDiffersFromRunning())
         {
-            OpenRoute("/dashboard");
+            OpenDashboardPreferred();
             return;
         }
         if (running)
@@ -1026,7 +1041,7 @@ internal sealed class MainWindow : Window
             restartPending = false;
             ShowBanner($"服务已启动（{selectedMode}，端口 {ActivePort()}）。", "green");
             if (autoOpenCheck.IsChecked == true)
-                OpenRoute("/dashboard");
+                OpenDashboardPreferred();
         });
     }
 
@@ -1057,7 +1072,7 @@ internal sealed class MainWindow : Window
             restartPending = false;
             ShowBanner($"服务已重启（{selectedMode}，端口 {ActivePort()}）。", "green");
             if (autoOpenCheck.IsChecked == true)
-                OpenRoute("/dashboard");
+                OpenDashboardPreferred();
         });
     }
 
@@ -1154,8 +1169,64 @@ internal sealed class MainWindow : Window
         }
     }
 
+    private void OpenDashboardPreferred()
+    {
+        if (preferNativeCheck.IsChecked == true)
+        {
+            OpenNativeDashboard();
+            return;
+        }
+        OpenRoute("/dashboard");
+    }
+
+    private void OpenNativeDashboard()
+    {
+        int port = ActivePort();
+        if (nativeDashboard != null && nativeDashboard.IsLoaded)
+        {
+            if (nativeDashboard.WindowState == WindowState.Minimized)
+                nativeDashboard.WindowState = WindowState.Normal;
+            nativeDashboard.Activate();
+            return;
+        }
+        nativeDashboard = new NativeDashboardWindow(port, () =>
+        {
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Activate();
+        });
+        nativeDashboard.Closed += (_, _) => nativeDashboard = null;
+        nativeDashboard.Show();
+        AppendLog($"已打开原生 WPF 驾驶工作站（ws://127.0.0.1:{port}/ws/driver，零浏览器套壳）");
+    }
+
+    private void OpenGraphicsSettings()
+    {
+        try
+        {
+            string? exePath = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(exePath))
+                Clipboard.SetText(exePath);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "ms-settings:display-advancedgraphics",
+                UseShellExecute = true
+            });
+            ShowBanner("已复制启动器程序路径并打开 Windows 显示卡设置：点击“添加桌面应用”粘贴路径，选择“节能（核显）”即可 0 占独显 VRAM。", "green");
+            AppendLog("已打开 Windows 显示卡设置，并将本程序路径复制到剪贴板。");
+        }
+        catch (Exception ex)
+        {
+            ShowBanner("无法打开系统显示卡设置：" + ex.Message, "amber");
+        }
+    }
+
     private void OpenRoute(string route)
     {
+        if (route == "/dashboard" && preferNativeCheck.IsChecked == true)
+        {
+            OpenNativeDashboard();
+            return;
+        }
         string url = $"http://127.0.0.1:{ActivePort()}{route}";
         try
         {

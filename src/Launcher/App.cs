@@ -15,6 +15,41 @@ internal static class Program
             return 0;
         }
 
+        if (args.Length >= 2 && args[0] == "--dashboard-screenshot")
+        {
+            int port = args.Length >= 3 && int.TryParse(args[2], out int p) ? p : 5279;
+            var shotApp = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            var dash = new NativeDashboardWindow(port)
+            {
+                ShowActivated = false,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -32000,
+                Top = -32000
+            };
+            dash.Loaded += (_, _) =>
+            {
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2800) };
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    dash.CaptureWindowPng(args[1]);
+                    dash.Close();
+                };
+                timer.Start();
+            };
+            shotApp.Run(dash);
+            return 0;
+        }
+
+        if (args.Length >= 1 && args[0] == "--dashboard")
+        {
+            int port = args.Length >= 2 && int.TryParse(args[1], out int p) ? p : 5279;
+            var dashApp = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            dashApp.Run(new NativeDashboardWindow(port));
+            return 0;
+        }
+
         string? screenshotPath = args.Length == 2 && args[0] == "--screenshot" ? args[1] : null;
         Mutex? single = null;
         if (screenshotPath == null)
