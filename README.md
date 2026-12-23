@@ -74,7 +74,7 @@ The selected view changes the labeled dashboard and broadcast widget and the fil
 
 ### Reproducible Local Build & Automated Verification
 
-All builds and test suites run locally without requiring cloud CI minutes (`.github/workflows/ci.yml` is configured for manual `workflow_dispatch` only):
+The [manual Windows workflow](.github/workflows/ci.yml) checks the SHA-256 checkout, public history, docs, WPF build, core checks, both PowerShell versions, service integration and headless Chromium. For local verification, start with a fresh checkout or close all running copies before rebuilding.
 
 ```powershell
 # Build the web client, server and launcher, then run the core checks
@@ -86,8 +86,17 @@ node tests/service.mjs
 # Exercise startup, paths with spaces and shutdown guards in both PowerShell versions
 node tests/launcher.mjs
 
+# Download the browser once if Chromium and Chrome are unavailable
+.\src\Web\node_modules\.bin\playwright.cmd install chromium --only-shell
+
 # Run Playwright browser E2E suite (dashboard, editors, history, challenge, overlay, reconnect)
-npm --prefix src/Web run test:e2e
+npm.cmd --prefix src/Web run test:e2e
+
+# Verify local links, reviewed screenshots and image metadata
+python tests/docs.py
+
+# Optional 15-minute synthetic stability test with driver and viewer connected
+node tests/soak.mjs 900
 ```
 
 ---

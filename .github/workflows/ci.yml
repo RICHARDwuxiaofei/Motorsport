@@ -10,6 +10,7 @@ permissions:
 jobs:
   verify:
     runs-on: windows-latest
+    timeout-minutes: 20
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_GENERATE_ASPNET_CERTIFICATE: "false"
@@ -19,8 +20,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          git clone "https://github.com/${{ github.repository }}.git" .
-          git checkout "${{ github.sha }}"
+          git init --object-format=sha256 .
+          if ($LASTEXITCODE) { throw 'Failed to initialize SHA-256 checkout' }
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          if ($LASTEXITCODE) { throw 'Failed to configure origin' }
+          git fetch --tags origin
+          if ($LASTEXITCODE) { throw 'Failed to fetch complete history' }
+          git checkout --detach "${{ github.sha }}"
+          if ($LASTEXITCODE -or (git rev-parse HEAD) -ne "${{ github.sha }}") { throw 'Unexpected revision' }
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -45,6 +52,10 @@ jobs:
         shell: pwsh
         run: python scripts/public_check.py history
 
+      - name: Check documentation and reviewed images
+        shell: pwsh
+        run: python tests/docs.py
+
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v4
         with:
@@ -60,17 +71,31 @@ jobs:
       - name: Install and build web client
         shell: pwsh
         run: |
-          npm ci --prefix src/Web --ignore-scripts --no-fund --no-audit
-          npm --prefix src/Web run build
+          npm.cmd ci --prefix src/Web --ignore-scripts --no-fund --no-audit
+          if ($LASTEXITCODE) { throw 'Locked npm install failed' }
+          npm.cmd --prefix src/Web run build
 
-      - name: Build .NET server and run core checks
+      - name: Build solution including WPF and run core checks
         shell: pwsh
         run: |
-          dotnet restore src/Server/Server.csproj --locked-mode
-          dotnet build src/Server/Server.csproj -c Release --no-restore
-          dotnet restore tests/Checks/Checks.csproj --locked-mode
-          dotnet run --project tests/Checks -c Release --no-restore
+          dotnet restore NagiMotorsport.slnx --locked-mode
+          if ($LASTEXITCODE) { throw 'Locked .NET restore failed' }
+          dotnet build NagiMotorsport.slnx -c Release --no-restore
+          if ($LASTEXITCODE) { throw 'Solution build failed' }
+          dotnet run --project tests/Checks -c Release --no-build --no-restore
+
+      - name: Exercise Windows PowerShell and PowerShell 7
+        shell: pwsh
+        run: node tests/launcher.mjs
 
       - name: Run service integration tests
         shell: pwsh
         run: node tests/service.mjs
+
+      - name: Install the locked Playwright browser
+        shell: pwsh
+        run: .\src\Web\node_modules\.bin\playwright.cmd install chromium --only-shell
+
+      - name: Test dashboard, viewer, editors and live challenge updates
+        shell: pwsh
+        run: npm.cmd --prefix src/Web run test:e2e
