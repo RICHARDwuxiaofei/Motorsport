@@ -8,23 +8,24 @@ namespace Nagi.Launcher;
 
 internal sealed class ProcessControl : IDisposable
 {
-    private readonly HttpClient http = new() { Timeout = TimeSpan.FromMilliseconds(1200) };
+    private readonly HttpClient http = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
+    { Timeout = TimeSpan.FromMilliseconds(1200) };
     public string Root { get; }
 
     public ProcessControl(string root) => Root = root;
 
-    public static bool IsProcessAlive(int pid)
+    public static bool IsTracked(TrackedServer? state)
     {
-        if (pid <= 0) return false;
+        if (state is not { Pid: > 0, Port: >= 1024 and <= 65535 } ||
+            !Guid.TryParseExact(state.Instance, "N", out _)) return false;
         try
         {
-            using var p = Process.GetProcessById(pid);
-            return !p.HasExited;
+            using var p = Process.GetProcessById(state.Pid);
+            return !p.HasExited && p.ProcessName.Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(p.MainModule?.FileName, state.Executable, StringComparison.OrdinalIgnoreCase)
+                && p.StartTime.ToFileTimeUtc().ToString() == state.StartFileTime;
         }
-        catch
-        {
-            return false;
-        }
+        catch { return false; }
     }
 
     public async Task<LiveSnapshot> ProbeAsync(int port, CancellationToken ct = default)
@@ -53,7 +54,10 @@ internal sealed class ProcessControl : IDisposable
             JsonElement stats = r.TryGetProperty("stats", out var st) ? st : default;
             JsonElement ch = stats.ValueKind == JsonValueKind.Object && stats.TryGetProperty("challenge", out var c) ? c : default;
 
+            string? instance = Str(r, "instance");
+            if (!Guid.TryParseExact(instance, "N", out _)) return Offline();
             return new LiveSnapshot(
+                Instance: instance,
                 Reachable: true,
                 Mode: Str(r, "mode"),
                 Ready: Bool(r, "ready"),
@@ -75,82 +79,39 @@ internal sealed class ProcessControl : IDisposable
     }
 
     private static LiveSnapshot Offline() =>
-        new(false, null, false, null, null, false, null, null, null, false, 0, 1000, null);
+        new(null, false, null, false, null, null, false, null, null, null, false, 0, 1000, null);
 
     public async Task<(bool Ok, string Output)> StartServerAsync(
         LaunchMode mode, string? replayPath, Action<string> log, CancellationToken ct = default)
     {
         var args = new List<string> { "-NoBrowser" };
         if (mode == LaunchMode.Demo) args.Add("-Demo");
-        else if (mode == LaunchMode.Replay && !string.IsNullOrWhiteSpace(replayPath))
+        else if (mode == LaunchMode.Replay)
         {
+            if (string.IsNullOrWhiteSpace(replayPath))
+                return (false, "请先选择回放文件或目录。");
             args.Add("-Replay");
             args.Add(replayPath);
         }
         return await RunPowerShellScriptAsync("Start-NagiMotorsport.ps1", args, log, ct);
     }
 
-    public async Task<(bool Ok, string Message)> StopServerAsync(
-        int port, bool force, Action<string> log, CancellationToken ct = default)
+    public async Task<(bool Ok, string Message, bool CanForce)> StopServerAsync(
+        int port, string? instance, bool force, Action<string> log, CancellationToken ct = default)
     {
-        var tracked = ConfigStore.ReadTrackedServer(Root);
-        int targetPort = tracked?.Port > 0 ? tracked.Port : port;
-
-        try
-        {
-            using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{targetPort}/api/control/stop");
-            req.Headers.Add("X-Nagi-Request", "local");
-            using var resp = await http.SendAsync(req, ct);
-            if ((int)resp.StatusCode == 202)
-                log($"已向端口 {targetPort} 发送优雅停止请求…");
-        }
-        catch
-        {
-            if (tracked == null || !IsProcessAlive(tracked.Pid))
-            {
-                ConfigStore.ClearTrackedServer(Root);
-                return (true, "后台服务当前未运行。");
-            }
-        }
-
-        if (tracked is { Pid: > 0 })
-        {
-            var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (DateTime.UtcNow < deadline && IsProcessAlive(tracked.Pid))
-                await Task.Delay(180, ct);
-
-            if (IsProcessAlive(tracked.Pid))
-            {
-                if (!force)
-                    return (false, $"服务进程 (PID {tracked.Pid}) 在 10 秒内未退出，可重试强制停止。");
-                try
-                {
-                    using var proc = Process.GetProcessById(tracked.Pid);
-                    proc.Kill(true);
-                    log($"已强制结束服务进程 (PID {tracked.Pid})。");
-                }
-                catch (Exception ex)
-                {
-                    return (false, $"强制结束失败：{ex.Message}");
-                }
-            }
-            ConfigStore.ClearTrackedServer(Root);
-            return (true, $"服务已安全停止 (PID {tracked.Pid})。");
-        }
-
-        // Wait briefly for an untracked instance on the port to drop off.
-        var waitUntil = DateTime.UtcNow.AddSeconds(6);
-        while (DateTime.UtcNow < waitUntil)
-        {
-            var probe = await ProbeAsync(targetPort, ct);
-            if (!probe.Reachable) break;
-            await Task.Delay(200, ct);
-        }
-        return (true, $"端口 {targetPort} 上的服务已停止。");
+        if (!Guid.TryParseExact(instance, "N", out _))
+            return (false, "无法确认服务身份，未发送停止请求。", false);
+        var args = new List<string> { "-Port", port.ToString(), "-ExpectedInstance", instance };
+        if (force) args.Add("-Force");
+        int code = -1;
+        var result = await RunPowerShellScriptAsync("Stop-NagiMotorsport.ps1", args, log, ct, c => code = c);
+        if (result.Ok) return (true, "已确认后台服务退出。", false);
+        if (code == 2) return (false, "等待服务正常退出超时。", true);
+        return (false, "无法确认服务已停止，请检查实例和端口。", false);
     }
 
     public Task<(bool Ok, string Output)> BuildAsync(Action<string> log, CancellationToken ct = default) =>
-        RunPowerShellScriptAsync("Build-NagiMotorsport.ps1", ["-SkipRestore", "-SkipTests", "-SkipLauncher"], log, ct);
+        RunPowerShellScriptAsync("Build-NagiMotorsport.ps1", ["-SkipTests", "-SkipLauncher"], log, ct);
 
     public Task<(bool Ok, string Output)> InstallSimHubBridgeAsync(bool buildOnly, Action<string> log, CancellationToken ct = default) =>
         RunPowerShellScriptAsync("Install-SimHubBridge.ps1", buildOnly ? ["-BuildOnly"] : [], log, ct);
@@ -159,7 +120,8 @@ internal sealed class ProcessControl : IDisposable
         RunPowerShellScriptAsync("Create-DesktopShortcut.ps1", [], log, ct);
 
     private async Task<(bool Ok, string Output)> RunPowerShellScriptAsync(
-        string scriptName, IReadOnlyList<string> scriptArgs, Action<string> log, CancellationToken ct)
+        string scriptName, IReadOnlyList<string> scriptArgs, Action<string> log, CancellationToken ct,
+        Action<int>? onExit = null)
     {
         var scriptPath = Path.Combine(Root, scriptName);
         if (!File.Exists(scriptPath))
@@ -190,13 +152,13 @@ internal sealed class ProcessControl : IDisposable
         proc.OutputDataReceived += (_, e) =>
         {
             if (e.Data == null) return;
-            sb.AppendLine(e.Data);
+            lock (sb) sb.AppendLine(e.Data);
             log(e.Data);
         };
         proc.ErrorDataReceived += (_, e) =>
         {
             if (e.Data == null) return;
-            sb.AppendLine(e.Data);
+            lock (sb) sb.AppendLine(e.Data);
             log("[ERR] " + e.Data);
         };
 
@@ -206,6 +168,7 @@ internal sealed class ProcessControl : IDisposable
             proc.BeginOutputReadLine();
             proc.BeginErrorReadLine();
             await proc.WaitForExitAsync(ct);
+            onExit?.Invoke(proc.ExitCode);
             return (proc.ExitCode == 0, sb.ToString().Trim());
         }
         catch (Exception ex)

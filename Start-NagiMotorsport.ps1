@@ -12,7 +12,13 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+. (Join-Path $root 'scripts/ServerProcess.ps1')
 if ($Demo -and $Replay) { throw 'Cannot use -Demo and -Replay together.' }
+if ($PSBoundParameters.ContainsKey('Replay') -and [string]::IsNullOrWhiteSpace($Replay)) { throw 'Choose a replay file or folder.' }
+foreach ($name in @('Config', 'Data', 'Replay')) {
+    $value = Get-Variable -Name $name -ValueOnly
+    if ($value) { Set-Variable -Name $name -Value $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($value) }
+}
 
 $dotnet = Join-Path $root '.tools/dotnet/dotnet.exe'
 if (Test-Path -LiteralPath $dotnet) {
@@ -28,7 +34,8 @@ $env:DOTNET_NOLOGO = '1'
 
 $dll = Join-Path $root 'src/Server/bin/Release/net10.0/NagiMotorsport.dll'
 $index = Join-Path $root 'src/Server/bin/Release/net10.0/wwwroot/index.html'
-if ($Build -or -not (Test-Path -LiteralPath $dll) -or -not (Test-Path -LiteralPath $index)) {
+if ($Build -or -not (Test-Path -LiteralPath $dll) -or -not (Test-Path -LiteralPath $index) -or
+    (Get-Item -LiteralPath (Join-Path $root 'src/Server/Api.cs')).LastWriteTimeUtc -gt (Get-Item -LiteralPath $dll).LastWriteTimeUtc) {
     & (Join-Path $root 'Build-NagiMotorsport.ps1') -SkipTests
     if ($LASTEXITCODE) { throw 'Build failed.' }
 }
@@ -37,25 +44,19 @@ $resolvedPort = 5279
 $cfgFile = if ($Config) { $Config } else { Join-Path $root 'config/config.json' }
 if (Test-Path -LiteralPath $cfgFile) {
     try {
-        $parsed = Get-Content -LiteralPath $cfgFile -Raw | ConvertFrom-Json
+        $parsed = Get-Content -LiteralPath $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($parsed.port) { $resolvedPort = [int]$parsed.port }
-    } catch { }
+    } catch { throw 'Cannot read configuration. Repair it before starting the service.' }
 }
 if ($env:NAGI_PORT) { $resolvedPort = [int]$env:NAGI_PORT }
 if ($Port -gt 0) { $resolvedPort = $Port }
 
 $stateDir = Join-Path $root '.local'
 $stateFile = Join-Path $stateDir 'nagi-server.json'
-if (Test-Path -LiteralPath $stateFile) {
-    try {
-        $prev = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
-        if ($prev.pid -and (Get-Process -Id $prev.pid -ErrorAction SilentlyContinue)) {
-            if ([int]$prev.port -eq $resolvedPort) {
-                throw "Nagi Motorsport is already running (PID $($prev.pid), port $resolvedPort). Run Stop-NagiMotorsport.ps1 first."
-            }
-        }
-    } catch [System.InvalidOperationException] { throw }
-    catch { if ($_.Exception.Message -like 'Nagi Motorsport is already running*') { throw } }
+if ($resolvedPort -lt 1024 -or $resolvedPort -gt 65535) { throw 'Invalid server port.' }
+$prev = Read-NagiState $stateFile
+if (Get-NagiTrackedProcess $prev) {
+    throw "Nagi Motorsport is already running on port $($prev.port). Stop it before changing ports."
 }
 
 $cliArgs = @($dll)
@@ -101,30 +102,35 @@ if ($Foreground) {
 New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
 $stdout = Join-Path $stateDir 'server.out.log'
 $stderr = Join-Path $stateDir 'server.err.log'
-$proc = Start-Process -FilePath $dotnet -ArgumentList $cliArgs -WorkingDirectory $root `
+$commandLine = ($cliArgs | ForEach-Object { ConvertTo-NagiArgument $_ }) -join ' '
+$proc = Start-Process -FilePath $dotnet -ArgumentList $commandLine -WorkingDirectory $root `
     -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
 
 $ready = $false
 $deadline = (Get-Date).AddSeconds(30)
 while ((Get-Date) -lt $deadline) {
     if ($proc.HasExited) {
-        $errText = if (Test-Path -LiteralPath $stderr) { (Get-Content -LiteralPath $stderr -Raw).Trim() } else { '' }
+        $errText = if (Test-Path -LiteralPath $stderr) { ([string](Get-Content -LiteralPath $stderr -Raw)).Trim() } else { '' }
         throw "Nagi Motorsport exited during startup (code $($proc.ExitCode)). $errText"
     }
     try {
-        $live = Invoke-RestMethod -Uri "http://127.0.0.1:$resolvedPort/api/live" -TimeoutSec 2
-        if ($live.ready) { $ready = $true; break }
+        $live = Get-NagiIdentity $resolvedPort
+        if ($live.ready -and $live.pid -eq $proc.Id -and $live.mode -eq $modeLabel) { $ready = $true; break }
     } catch { }
     Start-Sleep -Milliseconds 250
 }
 
 if (-not $ready) {
-    try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch { }
+    try { if (-not $proc.HasExited) { $proc.Kill() } } catch { }
     throw "Timed out waiting for Nagi Motorsport on port $resolvedPort."
 }
 
-@{ pid = $proc.Id; port = $resolvedPort; mode = $modeLabel; startedUtc = (Get-Date).ToUniversalTime().ToString('o') } |
-    ConvertTo-Json | Set-Content -LiteralPath $stateFile -Encoding utf8
+$state = @{ pid = $proc.Id; port = $resolvedPort; mode = $modeLabel; instance = $live.instance
+    startFileTime = $proc.StartTime.ToFileTimeUtc().ToString(); executable = $proc.Path }
+$tmp = "$stateFile.$($proc.Id).tmp"
+[IO.File]::WriteAllText($tmp, ($state | ConvertTo-Json))
+if ([IO.File]::Exists($stateFile)) { [IO.File]::Replace($tmp, $stateFile, $null) }
+else { [IO.File]::Move($tmp, $stateFile) }
 
 Write-Host "Nagi Motorsport started ($modeLabel, PID $($proc.Id))"
 Write-Host "Dashboard : $dashUrl"

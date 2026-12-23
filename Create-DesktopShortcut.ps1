@@ -33,7 +33,7 @@ if (-not (Test-Path -LiteralPath $exe)) {
 $localDir = Join-Path $root '.local'
 New-Item -ItemType Directory -Path $localDir -Force | Out-Null
 $iconPath = Join-Path $localDir 'nagi-motorsport.ico'
-$icoProc = Start-Process -FilePath $exe -ArgumentList '--write-ico', $iconPath -WorkingDirectory $root -Wait -PassThru
+$icoProc = Start-Process -FilePath $exe -ArgumentList ('--write-ico "' + $iconPath + '"') -WorkingDirectory $root -WindowStyle Hidden -Wait -PassThru
 if ($icoProc.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $iconPath)) {
     throw 'Failed to generate launcher icon.'
 }

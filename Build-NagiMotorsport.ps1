@@ -16,8 +16,9 @@ if (Test-Path -LiteralPath $dotnet) {
     if (-not $cmd) { throw 'Install .NET 10 SDK (see global.json) before building.' }
     $dotnet = $cmd.Source
 }
-$npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue)?.Source
-if (-not $npm) { $npm = (Get-Command npm -ErrorAction SilentlyContinue)?.Source }
+$npmCommand = Get-Command npm.cmd -ErrorAction SilentlyContinue
+if (-not $npmCommand) { $npmCommand = Get-Command npm -ErrorAction SilentlyContinue }
+$npm = if ($npmCommand) { $npmCommand.Source }
 if (-not $npm) { throw 'Install Node.js 22+ and npm before building the web client.' }
 
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'

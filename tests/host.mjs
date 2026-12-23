@@ -17,7 +17,7 @@ export async function workspace() {
   return data
 }
 
-async function freePort() {
+export async function freePort() {
   const sock = createServer()
   sock.listen(0, '127.0.0.1')
   await once(sock, 'listening')

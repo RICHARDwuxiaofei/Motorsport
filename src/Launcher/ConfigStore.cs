@@ -40,9 +40,12 @@ internal sealed record TrackedServer(
     int Pid,
     int Port,
     string Mode,
-    string? StartedUtc = null);
+    string? Instance = null,
+    string? StartFileTime = null,
+    string? Executable = null);
 
 internal sealed record LiveSnapshot(
+    string? Instance,
     bool Reachable,
     string? Mode,
     bool Ready,
@@ -143,22 +146,6 @@ internal static class ConfigStore
         catch
         {
             return null;
-        }
-    }
-
-    public static void WriteTrackedServer(string root, TrackedServer state)
-    {
-        var path = StatePath(root);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(state, Json) + Environment.NewLine);
-    }
-
-    public static void ClearTrackedServer(string root)
-    {
-        var path = StatePath(root);
-        if (File.Exists(path))
-        {
-            try { File.Delete(path); } catch { }
         }
     }
 

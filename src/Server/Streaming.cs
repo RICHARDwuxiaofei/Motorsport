@@ -10,6 +10,7 @@ internal sealed partial class Streaming(Live live, Options options, LayoutStore 
 {
     private readonly SemaphoreSlim clients = new(12);
     private readonly string generation = Guid.NewGuid().ToString("N");
+    internal string Instance { get; } = Guid.NewGuid().ToString("N");
 
     [GeneratedRegex(@"^[\p{L}\p{M}0-9 _()+.,#'’&-]{1,70}$", RegexOptions.CultureInvariant)]
     private static partial Regex AllowedName();
@@ -24,7 +25,7 @@ internal sealed partial class Streaming(Live live, Options options, LayoutStore 
         var current = o.Phase is Phase.Live or Phase.Paused ? o.Data : null;
         return new
         {
-            options.Mode, live.Ready, o.Phase, o.Source, o.Sequence, o.Data?.Info,
+            Instance, options.Mode, live.Ready, o.Phase, o.Source, o.Sequence, o.Data?.Info,
             sample = current, live.Recording, live.Storage, live.Stats, live.Diagnostics,
             error = live.StorageError ?? live.Error, live.Paused, live.Offline, live.Ended
         };

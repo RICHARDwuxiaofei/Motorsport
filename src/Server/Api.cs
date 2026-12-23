@@ -51,6 +51,12 @@ internal static partial class Api
         app.MapGet("/ws/driver", (HttpContext c, Streaming stream) =>
             stream.Handle(c, false, app.Lifetime.ApplicationStopping));
         app.MapGet("/api/live", (Streaming stream) => Json(stream.Summary()));
+        // Only the local controller can see this identity. A port alone cannot identify a process.
+        var instance = app.Services.GetRequiredService<Streaming>().Instance;
+        app.MapGet("/api/instance", (Options o, Live live) => Json(new
+        {
+            product = "Nagi Motorsport", instance, pid = Environment.ProcessId, o.Port, o.Mode, live.Ready
+        }));
         app.MapGet("/api/settings", (Options o) => Json(new
         {
             o.Mode, o.Port, o.SampleHz, o.SimHub, o.DirtGame, o.DirtPort,
@@ -67,6 +73,8 @@ internal static partial class Api
         {
             if (action == "stop")
             {
+                if (c.Request.Headers.TryGetValue("X-Nagi-Instance", out var expected) && expected != instance)
+                    return Results.Conflict();
                 c.Response.OnCompleted(() => { app.Lifetime.StopApplication(); return Task.CompletedTask; });
                 return Results.Accepted();
             }

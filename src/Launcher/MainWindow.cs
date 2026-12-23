@@ -673,14 +673,15 @@ internal sealed class MainWindow : Window
         UpdateControlsState();
     }
 
-    private bool IsServerRunning() =>
-        latestLive?.Reachable == true || (latestTracked != null && ProcessControl.IsProcessAlive(latestTracked.Pid));
+    private bool IsServerRunning() => latestLive?.Reachable == true || latestTracked != null;
+    private string? ActiveInstance() => latestTracked?.Instance ?? latestLive?.Instance;
 
     private int ActivePort()
     {
-        if (latestTracked is { Port: > 0 } && ProcessControl.IsProcessAlive(latestTracked.Pid))
-            return latestTracked.Port;
-        return int.TryParse(portBox.Text.Trim(), out int p) && p is >= 1024 and <= 65535 ? p : savedConfig.Port;
+        if (latestTracked != null) return latestTracked.Port;
+        if (int.TryParse(Environment.GetEnvironmentVariable("NAGI_PORT"), out int p) &&
+            p is >= 1024 and <= 65535) return p;
+        return savedConfig.Port;
     }
 
     private bool ModeDiffersFromRunning()
@@ -856,12 +857,8 @@ internal sealed class MainWindow : Window
 
     private async Task RefreshLiveAsync()
     {
-        latestTracked = ConfigStore.ReadTrackedServer(root);
-        if (latestTracked != null && !ProcessControl.IsProcessAlive(latestTracked.Pid))
-        {
-            ConfigStore.ClearTrackedServer(root);
-            latestTracked = null;
-        }
+        var tracked = ConfigStore.ReadTrackedServer(root);
+        latestTracked = ProcessControl.IsTracked(tracked) ? tracked : null;
         int port = ActivePort();
         latestLive = await ctl.ProbeAsync(port);
         ApplyLiveStatus(port);
@@ -971,7 +968,7 @@ internal sealed class MainWindow : Window
         await RunBusyAsync("正在重启服务以应用新模式与配置…", async () =>
         {
             AppendLog("正在停止旧服务实例…");
-            var (stopped, msg) = await ctl.StopServerAsync(ActivePort(), force: false, AppendLog);
+            var (stopped, msg, _) = await ctl.StopServerAsync(ActivePort(), ActiveInstance(), false, AppendLog);
             AppendLog(msg);
             if (!stopped)
             {
@@ -996,13 +993,15 @@ internal sealed class MainWindow : Window
     {
         await RunBusyAsync("正在优雅停止后台服务…", async () =>
         {
-            var (ok, msg) = await ctl.StopServerAsync(ActivePort(), force: false, AppendLog);
-            if (!ok)
+            var instance = ActiveInstance();
+            var port = ActivePort();
+            var (ok, msg, canForce) = await ctl.StopServerAsync(port, instance, false, AppendLog);
+            if (canForce)
             {
-                var confirm = MessageBox.Show(this, msg + "\n\n是否强制结束该服务进程？", "停止服务",
-                    MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                var confirm = MessageBox.Show(this, msg + "\n\n强制退出可能丢失最后一个未写入的数据块。仍要继续吗？", "停止服务",
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
                 if (confirm == MessageBoxResult.Yes)
-                    (ok, msg) = await ctl.StopServerAsync(ActivePort(), force: true, AppendLog);
+                    (ok, msg, _) = await ctl.StopServerAsync(port, instance, true, AppendLog);
             }
             await RefreshLiveAsync();
             ShowBanner(msg, ok ? "green" : "red");
@@ -1018,7 +1017,7 @@ internal sealed class MainWindow : Window
             if (wasRunning)
             {
                 AppendLog("检测到后台服务运行中，编译前先优雅停止服务…");
-                var (stopped, msg) = await ctl.StopServerAsync(ActivePort(), force: false, AppendLog);
+                var (stopped, msg, _) = await ctl.StopServerAsync(ActivePort(), ActiveInstance(), false, AppendLog);
                 AppendLog(msg);
                 if (!stopped)
                 {

@@ -1,53 +1,64 @@
 [CmdletBinding()]
 param(
     [int]$Port,
-    [switch]$Force
+    [switch]$Force,
+    [string]$ExpectedInstance
 )
 $ErrorActionPreference = 'Stop'
-$root = $PSScriptRoot
-$stateFile = Join-Path $root '.local/nagi-server.json'
-
-$trackedPid = $null
-$resolvedPort = 5279
-if (Test-Path -LiteralPath $stateFile) {
-    try {
-        $state = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
-        if ($state.pid) { $trackedPid = [int]$state.pid }
-        if ($state.port) { $resolvedPort = [int]$state.port }
-    } catch { }
+. (Join-Path $PSScriptRoot 'scripts/ServerProcess.ps1')
+$stateFile = Join-Path $PSScriptRoot '.local/nagi-server.json'
+$state = Read-NagiState $stateFile
+if ($state -and $Port -and $Port -ne $state.port) {
+    throw 'Port differs from the tracked service. No stop was requested.'
 }
-if ($Port -gt 0) { $resolvedPort = $Port }
-
-$stopRequested = $false
-try {
-    $resp = Invoke-WebRequest -Uri "http://127.0.0.1:$resolvedPort/api/control/stop" `
-        -Method Post -Headers @{ 'X-Nagi-Request' = 'local' } -TimeoutSec 5
-    if ($resp.StatusCode -eq 202) { $stopRequested = $true }
-} catch {
-    if (-not $trackedPid) {
-        Write-Host "No running Nagi Motorsport instance responded on port $resolvedPort."
-        return
-    }
+if (-not $Port) { $Port = if ($state) { [int]$state.port } else { 5279 } }
+if ($Port -lt 1024 -or $Port -gt 65535) { throw 'Invalid server port.' }
+$process = Get-NagiTrackedProcess $state
+if ($state -and -not $process) {
+    throw 'Stale or unverifiable service state. No process was stopped.'
+}
+if ($Force -and -not $process) { throw 'Only a tracked instance can be force-stopped.' }
+if ($ExpectedInstance -and $state -and $ExpectedInstance -cne $state.instance) {
+    throw 'The tracked service has changed. Refresh and try again.'
 }
 
-if ($trackedPid) {
-    $deadline = (Get-Date).AddSeconds(12)
-    while ((Get-Date) -lt $deadline) {
-        if (-not (Get-Process -Id $trackedPid -ErrorAction SilentlyContinue)) { break }
-        Start-Sleep -Milliseconds 200
+$live = $null
+try { $live = Get-NagiIdentity $Port } catch {
+    if (-not $process) { throw 'No identifiable Nagi Motorsport service on the selected port.' }
+}
+if ($live) {
+    if (($state -and ($live.pid -ne $state.pid -or $live.instance -cne $state.instance)) -or
+        ($ExpectedInstance -and $ExpectedInstance -cne $live.instance)) {
+        throw 'Service identity changed. No stop was requested.'
     }
-    $stillRunning = Get-Process -Id $trackedPid -ErrorAction SilentlyContinue
-    if ($stillRunning) {
-        if ($Force) {
-            Stop-Process -Id $trackedPid -Force
-            Write-Host "Force-stopped Nagi Motorsport (PID $trackedPid)."
-        } else {
-            throw "Nagi Motorsport (PID $trackedPid) did not exit within 12s. Re-run with -Force if needed."
-        }
-    } else {
-        Write-Host "Nagi Motorsport stopped cleanly (PID $trackedPid, port $resolvedPort)."
+    if (-not $process) {
+        # A foreground server has no launch state. Only request a graceful stop.
+        $process = Get-Process -Id $live.pid -ErrorAction Stop
+        $null = $process.Handle
     }
+    $headers = @{ 'X-Nagi-Request' = 'local'; 'X-Nagi-Instance' = $live.instance }
+    $response = Invoke-WebRequest -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 5 -Method Post `
+        -Uri "http://127.0.0.1:$Port/api/control/stop" -Headers $headers
+    if ($response.StatusCode -ne 202) { throw 'Graceful stop was not accepted.' }
+}
+if (-not $process.WaitForExit(12000)) {
+    if (-not $state) { throw 'The foreground service has not exited. Check its console.' }
+    if (-not $Force) {
+        Write-Output 'Timed out waiting for the tracked service. Retry with -Force only if necessary.'
+        exit 2
+    }
+    $current = Read-NagiState $stateFile
+    if ($current.instance -cne $state.instance -or $current.pid -ne $state.pid -or
+        $current.port -ne $Port -or -not (Test-NagiServerCommand $process $PSScriptRoot)) {
+        throw 'Unable to verify the server executable and instance. Force stop refused.'
+    }
+    if (-not $process.HasExited) { $process.Kill() }
+    if (-not $process.WaitForExit(5000)) { throw 'Could not confirm server exit.' }
+    Write-Output 'Force-stopped the tracked server.'
+} else {
+    Write-Output 'Nagi Motorsport stopped cleanly.'
+}
+$process.Dispose()
+if ($state -and (Read-NagiState $stateFile).instance -ceq $state.instance) {
     Remove-Item -LiteralPath $stateFile -Force -ErrorAction SilentlyContinue
-} elseif ($stopRequested) {
-    Write-Host "Graceful shutdown requested on port $resolvedPort."
 }
