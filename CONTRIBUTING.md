@@ -17,4 +17,4 @@ For UI images use `node src/Web/e2e/browsers.mjs --capture` after building. The 
 
 The GitHub Actions workflow is manual. Select the intended revision on the Actions page. It initializes a SHA-256 repository, fetches full history and verifies the requested commit before building. The optional SimHub SDK is excluded from CI.
 
-Keep SDKs, game files, personal data, machine settings, local paths, telemetry, exports and recordings out of the repository and issue tracker. Report a leak privately, stop publication and revoke exposed credentials. Obtain maintainer permission for any history repair. No project license has been selected.
+Keep SDKs, game files, personal data, machine settings, local paths, telemetry, exports and recordings out of the repository and issue tracker. Report a leak privately, stop publication and revoke exposed credentials. Obtain maintainer permission for any history repair. Project terms are defined in [LICENSE](LICENSE) (`MITNC-1.0`).

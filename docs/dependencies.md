@@ -1,6 +1,6 @@
 # Third-party inventory
 
-The project's own license is undecided. This page records dependency provenance. Keep upstream notices when distributing builds. No commercial plugin SDK or game binary is included.
+This project is licensed under [MIT + NO CLAUDE License (MITNC-1.0)](../LICENSE). This page records third-party dependency provenance. Keep upstream notices when distributing builds. No commercial plugin SDK or game binary is included.
 
 ## Runtime and build
 

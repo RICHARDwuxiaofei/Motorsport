@@ -12,7 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
 TEXT = set("cs csproj slnx props targets ps1 psd1 cmd sh py ts tsx js mjs cjs css html svg md txt example yml yaml toml json editorconfig gitignore gitattributes".split())
-FIXED = {".githooks/pre-commit", ".githooks/pre-push", ".env.example"}
+FIXED = {".githooks/pre-commit", ".githooks/pre-push", ".env.example", "LICENSE"}
 PRIVATE = re.compile(r"(^|/)(?:\.local|\.tools|\.env(?:\..*)?|data|telemetry|recordings|secrets?|private|vendor|node_modules|bin|obj|dist|target|logs?|[.]vscode|[.]idea|[.]vs|captures|exports|artifacts|packages|sdk|\.aws|\.ssh)(?:/|$)|(?:^|[.])local[.]|(?:credentials|appsettings|\.private|\.min)\.", re.I)
 RULES = {
     "absolute path": r"(?i)(?<![a-z0-9])(?:[a-z]:[\\/]|/(?:home|Users|root|mnt)/[\w.-]+|\\\\[a-z\d][\w.-]+\\[a-z])",

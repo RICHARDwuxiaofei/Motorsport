@@ -215,4 +215,4 @@ The Windows launcher preview uses built-in defaults and an offline status. The b
 ## Privacy, Security & License
 
 - **Privacy**: Local configs (`config/config.json`, `.env`), raw telemetry (`data/`), databases, recordings, logs, and local tools are excluded by `.gitignore` and enforced by `.githooks` + `scripts/public_check.py` + Gitleaks.
-- **License**: No project license has been selected yet by the maintainer. Do not assume redistribution rights beyond inspecting the public repository until a license file is explicitly added. Third-party runtime notices are tracked in [docs/dependencies.md](docs/dependencies.md) and served locally at `/notices`.
+- **License**: Released under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`LicenseRef-MITNC-1.0`, custom source-available terms granting MIT-style rights to everyone except Anthropic, PBC and its affiliates). Third-party runtime notices are tracked in [docs/dependencies.md](docs/dependencies.md) and served locally at `/notices`.
