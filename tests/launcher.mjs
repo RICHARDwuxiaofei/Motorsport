@@ -1,7 +1,7 @@
 // Exercise both shells with disposable Demo servers, never the working copy's service state.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { cp, mkdir, readFile, writeFile, readdir, rm } from 'node:fs/promises'
+import { cp, mkdir, open, readFile, writeFile, readdir, rm } from 'node:fs/promises'
 import { join, resolve, dirname, basename } from 'node:path'
 import { promisify } from 'node:util'
 import { root, workspace, freePort, marker } from './host.mjs'
@@ -42,9 +42,10 @@ for (const shell of ['pwsh.exe', 'powershell.exe']) {
       if ($e) {throw $e[0].Message}
     }`)
   // The original source is only used by the parser above.
+  const launch = () => script(0, '-Demo', '-NoBrowser', '-Port', String(port), '-Config', settings, '-Data', data)
   let state
   try {
-    await script(0, '-Demo', '-NoBrowser', '-Port', String(port), '-Config', settings, '-Data', data)
+    await launch()
     state = JSON.parse(await readFile(stateFile, 'utf8'))
     const identity = await probe()
     assert.equal(identity.product, 'Nagi Motorsport')
@@ -62,6 +63,8 @@ for (const shell of ['pwsh.exe', 'powershell.exe']) {
     await assert.rejects(stop(wrong, ['-Force']), /changed/)
     await assert.rejects(script(1, '-Port', String(port === 65535 ? port - 1 : port + 1), '-Force'), /Port differs/)
     await save({ ...state, startFileTime: '1' })
+    const otherPort = await freePort()
+    await assert.rejects(script(0, '-Demo', '-NoBrowser', '-Port', String(otherPort)), /already running/)
     await assert.rejects(stop(state.instance, ['-Force']), /unverifiable/)
     await save({ ...state, executable: 'other' })
     await assert.rejects(stop(state.instance, ['-Force']), /unverifiable/)
@@ -70,8 +73,37 @@ for (const shell of ['pwsh.exe', 'powershell.exe']) {
     assert.equal((await probe()).instance, state.instance)
     await stop(state.instance)
     await assert.rejects(readFile(stateFile), { code: 'ENOENT' })
+    // Simulate a crash record whose PID now belongs to this Node process.
+    const stale = { ...state, pid: process.pid }
     state = null
-    console.log('PASS ' + shell + ' parses scripts, handles spaces and rejects stale, replaced or mismatched service state')
+    await save(stale)
+    const lock = await open(join(copy, '.local/nagi-start.lock'), 'a')
+    try {
+      await assert.rejects(launch(), /startup lock/)
+      assert.deepEqual(JSON.parse(await readFile(stateFile, 'utf8')), stale)
+    } finally { await lock.close() }
+    // Deny replacement after the new child becomes ready. The child must not be orphaned.
+    await invoke('-Command', `
+      $ErrorActionPreference = 'Stop'
+      $file = Join-Path $PWD '.local/nagi-server.json'
+      $held = [IO.File]::Open($file, 'Open', 'Read', 'Read')
+      try {
+        try {
+          & ./Start-NagiMotorsport.ps1 -Demo -NoBrowser -Port ${port} -Config './test settings.json' -Data './locked data'
+          throw 'Unexpected start'
+        } catch { if ($_.Exception.Message -notlike 'Could not save service state*') { throw } }
+      } finally { $held.Dispose() }`)
+    assert.deepEqual(JSON.parse(await readFile(stateFile, 'utf8')), stale)
+    await assert.rejects(probe())
+    assert.equal((await readdir(join(copy, '.local'))).some(name => name.endsWith('.tmp')), false)
+    await launch()
+    state = JSON.parse(await readFile(stateFile, 'utf8'))
+    assert.notEqual(state.instance, stale.instance)
+    assert.equal((await probe()).instance, state.instance)
+    await stop(state.instance)
+    await assert.rejects(readFile(stateFile), { code: 'ENOENT' })
+    state = null
+    console.log('PASS ' + shell + ' verifies identity, serialized startup, stale recovery and rollback of a failed state save')
   } finally {
     if (state) {
       await save(state)

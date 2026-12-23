@@ -29,6 +29,19 @@ function Get-NagiTrackedProcess($State) {
     $process.Dispose()
 }
 
+function Assert-NagiStopped([string]$StateFile) {
+    $state = Read-NagiState $StateFile
+    if (-not $state) { return }
+    $tracked = Get-NagiTrackedProcess $state
+    if ($tracked) {
+        $tracked.Dispose()
+    } elseif ([int]$state.port -ge 1024 -and [int]$state.port -le 65535) {
+        # A damaged timestamp must not let another launch orphan a live server.
+        try { $null = Get-NagiIdentity $state.port } catch { return }
+    } else { return }
+    throw "Nagi Motorsport is already running on port $($state.port). Stop it before changing ports."
+}
+
 function Test-NagiServerCommand($Process, [string]$Root) {
     # Require the exact server entry point as the first argument, even for an unresponsive host.
     $dll = Join-Path $Root 'src/Server/bin/Release/net10.0/NagiMotorsport.dll'

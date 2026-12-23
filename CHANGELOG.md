@@ -18,6 +18,7 @@
 - Updated the challenge table on counter or settings changes without repeated full downloads on unchanged ticks. Added browser checks for disqualified vehicles, changed layouts, stale data and viewer labels.
 - Added the Chinese driving guide, isolated GT3 rehearsal instructions and reviewed synthetic screenshots.
 - Protected Windows shutdown against recycled PIDs, stale ports and replacement instances. Added launch and stop checks for PowerShell 5.1 and 7, including paths with spaces.
+- Serialized background launches and fixed restarts after a stale service record. If saving the new record fails, the launcher stops its own child and keeps the prior record.
 - Blocked silent recovery from damaged or externally changed settings. The launcher now keeps a validated backup, preserves displaced originals on recovery and can render a preview without reading user settings.
 - Built the dark engineering workstation UI: live driver `/dashboard` (fullscreen, 17 registered widgets, live track map, uPlot monotone-spline telemetry curve, disconnect freeze preserving last telemetry), transparent `/overlay` for OBS/Bilibili Browser Source, and `/debug` diagnostics.
 - Built independent GridStack.js 24×24 layout editors (`/editor` and `/overlay/editor`) with drag/resize, widget inspector & library, presets, undo/redo, lock, JSON import/export, and cross-window save conflict checks.

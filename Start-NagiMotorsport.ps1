@@ -54,10 +54,7 @@ if ($Port -gt 0) { $resolvedPort = $Port }
 $stateDir = Join-Path $root '.local'
 $stateFile = Join-Path $stateDir 'nagi-server.json'
 if ($resolvedPort -lt 1024 -or $resolvedPort -gt 65535) { throw 'Invalid server port.' }
-$prev = Read-NagiState $stateFile
-if (Get-NagiTrackedProcess $prev) {
-    throw "Nagi Motorsport is already running on port $($prev.port). Stop it before changing ports."
-}
+if ($Foreground) { Assert-NagiStopped $stateFile }
 
 $cliArgs = @($dll)
 if ($Config) { $cliArgs += @('--config', $Config) }
@@ -100,37 +97,65 @@ if ($Foreground) {
 }
 
 New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
-$stdout = Join-Path $stateDir 'server.out.log'
-$stderr = Join-Path $stateDir 'server.err.log'
-$commandLine = ($cliArgs | ForEach-Object { ConvertTo-NagiArgument $_ }) -join ' '
-$proc = Start-Process -FilePath $dotnet -ArgumentList $commandLine -WorkingDirectory $root `
-    -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
-
+# The OS releases this lock even if the launching shell crashes.
+$lockPath = Join-Path $stateDir 'nagi-start.lock'
+try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
+catch { throw 'Cannot acquire the startup lock. Check permissions or wait for the other launch.' }
+$proc = $null
 $ready = $false
-$deadline = (Get-Date).AddSeconds(30)
-while ((Get-Date) -lt $deadline) {
-    if ($proc.HasExited) {
-        $errText = if (Test-Path -LiteralPath $stderr) { ([string](Get-Content -LiteralPath $stderr -Raw)).Trim() } else { '' }
-        throw "Nagi Motorsport exited during startup (code $($proc.ExitCode)). $errText"
+$tmp = "$stateFile.$([guid]::NewGuid().ToString('N')).tmp"
+try {
+    Assert-NagiStopped $stateFile
+    $stdout = Join-Path $stateDir 'server.out.log'
+    $stderr = Join-Path $stateDir 'server.err.log'
+    $commandLine = ($cliArgs | ForEach-Object { ConvertTo-NagiArgument $_ }) -join ' '
+    $proc = Start-Process -FilePath $dotnet -ArgumentList $commandLine -WorkingDirectory $root `
+        -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $deadline) {
+        if ($proc.HasExited) {
+            $errText = if (Test-Path -LiteralPath $stderr) { ([string](Get-Content -LiteralPath $stderr -Raw)).Trim() } else { '' }
+            throw "Nagi Motorsport exited during startup (code $($proc.ExitCode)). $errText"
+        }
+        try {
+            $live = Get-NagiIdentity $resolvedPort
+            if ($live.ready -and $live.pid -eq $proc.Id -and $live.mode -eq $modeLabel) { $ready = $true; break }
+        } catch { }
+        Start-Sleep -Milliseconds 250
     }
+
+    if (-not $ready) {
+        throw "Timed out waiting for Nagi Motorsport on port $resolvedPort."
+    }
+
+    $state = @{ pid = $proc.Id; port = $resolvedPort; mode = $modeLabel; instance = $live.instance
+        startFileTime = $proc.StartTime.ToFileTimeUtc().ToString(); executable = $proc.Path }
     try {
-        $live = Get-NagiIdentity $resolvedPort
-        if ($live.ready -and $live.pid -eq $proc.Id -and $live.mode -eq $modeLabel) { $ready = $true; break }
-    } catch { }
-    Start-Sleep -Milliseconds 250
+        [IO.File]::WriteAllText($tmp, ($state | ConvertTo-Json))
+        if ([IO.File]::Exists($stateFile)) {
+            # PowerShell coerces $null to an empty filename. Pass a real null string.
+            [IO.File]::Replace($tmp, $stateFile, [System.Management.Automation.Language.NullString]::Value)
+        } else { [IO.File]::Move($tmp, $stateFile) }
+    } catch { throw 'Could not save service state. Check permissions and file locks.' }
+} catch {
+    # Only unwind the process created above, never a PID from a stale file.
+    if ($proc -and -not $proc.HasExited) {
+        if ($ready) {
+            $headers = @{ 'X-Nagi-Request' = 'local'; 'X-Nagi-Instance' = $live.instance }
+            try {
+                $null = Invoke-WebRequest -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 5 -Method Post `
+                    -Uri "http://127.0.0.1:$resolvedPort/api/control/stop" -Headers $headers
+            } catch { }
+            $null = $proc.WaitForExit(12000)
+        }
+        if (-not $proc.HasExited) { $proc.Kill(); $null = $proc.WaitForExit(5000) }
+    }
+    throw
+} finally {
+    $lock.Dispose()
+    if ([IO.File]::Exists($tmp)) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
 }
-
-if (-not $ready) {
-    try { if (-not $proc.HasExited) { $proc.Kill() } } catch { }
-    throw "Timed out waiting for Nagi Motorsport on port $resolvedPort."
-}
-
-$state = @{ pid = $proc.Id; port = $resolvedPort; mode = $modeLabel; instance = $live.instance
-    startFileTime = $proc.StartTime.ToFileTimeUtc().ToString(); executable = $proc.Path }
-$tmp = "$stateFile.$($proc.Id).tmp"
-[IO.File]::WriteAllText($tmp, ($state | ConvertTo-Json))
-if ([IO.File]::Exists($stateFile)) { [IO.File]::Replace($tmp, $stateFile, $null) }
-else { [IO.File]::Move($tmp, $stateFile) }
 
 Write-Host "Nagi Motorsport started ($modeLabel, PID $($proc.Id))"
 Write-Host "Dashboard : $dashUrl"
