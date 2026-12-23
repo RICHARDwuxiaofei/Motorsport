@@ -176,6 +176,7 @@ public sealed partial class Journal : IDisposable
         {
             bool eligible = run.Challenge && run.Source == Wire.Evo && Mode == CaptureMode.Practice &&
                 ChallengeRules.Eligible(run.Info) && l.TimeMs is > 0;
+            // Preserve legacy integer codes. Only 1 means official credit. Code 2 is training evidence.
             int creditCode = !eligible ? 0
                 : l.Verdict == Verdict.Valid ? 1
                 : l.Verdict == Verdict.Invalid && l.FullLap ? 2
@@ -213,7 +214,7 @@ public sealed partial class Journal : IDisposable
               COALESCE(SUM(CASE WHEN credited IN (1,2) THEN 1 ELSE 0 END), 0),
               MIN(CASE WHEN credited=1 THEN ms END),
               MIN(CASE WHEN credited IN (1,2) THEN ms END)
-            FROM laps
+            FROM laps WHERE credited IN (1,2)
             """);
         using var row = cmd.ExecuteReader();
         row.Read();
@@ -221,9 +222,8 @@ public sealed partial class Journal : IDisposable
         int completedCount = row.GetInt32(1);
         int? validBest = row.IsDBNull(2) ? null : row.GetInt32(2);
         int? completedBest = row.IsDBNull(3) ? null : row.GetInt32(3);
-        int count = rule == ChallengeRule.Completed ? completedCount : validCount;
-        int? best = rule == ChallengeRule.Completed ? completedBest : validBest;
-        return new(created, armed, count, best, ChallengeRules.Target, rule, validCount, completedCount);
+        return new(created, armed, validCount, validBest, ChallengeRules.Target, rule,
+            validCount, completedCount, completedBest);
     }
 
     public Challenge SetChallenge(string action)

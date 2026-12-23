@@ -22,6 +22,8 @@ try {
   let live = await until(state, x => x.phase === 'Live' && x.recording)
   assert.equal(live.mode, 'Demo')
   assert.equal(live.stats.challenge.count, 0)
+  assert.equal(live.entry, 'Isolated')
+  assert.equal((await service.get('/api/instance')).instance, live.instance)
   assert.equal(live.stats.sessionBest, 113944)
   assert.equal(live.stats.lastDelta, 0) // The previous demo session set the same PB.
   assert.equal((await service.post('/api/challenge/create')).status, 409)
@@ -41,6 +43,11 @@ try {
   assert.deepEqual(Object.keys(viewer).sort(), ['drive', 'hello', 'layout', 'map', 'session', 'stats', 'vehicle'])
   assert.deepEqual(Object.keys(viewer.session.data).sort(), ['game', 'layout', 'track'])
   assert.deepEqual(Object.keys(viewer.vehicle.data).sort(), ['pressure', 'tyreCore'])
+  const goal = viewer.stats.data.challenge
+  assert.equal(goal.rule, 'ValidOnly')
+  assert.equal(goal.count, 0)
+  assert.ok(goal.completedCount == null)
+  assert.doesNotMatch(JSON.stringify(viewer), /"instance"|"entry"|"armed"|completedBestMs|validCount/)
   assert.doesNotMatch(JSON.stringify(viewer), /sessionId|processCpu|diagnostics|storage|supplement|directory|sessionKey|"car"|steer|\.sqlite/i)
   console.log('PASS independent WebSocket streams, restricted requests and redaction')
 

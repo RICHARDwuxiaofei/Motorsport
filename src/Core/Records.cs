@@ -13,7 +13,7 @@ public sealed record Route(RoutePoint[] Points, bool Complete, bool Open);
 public sealed record TimedFrame(long Sequence, int Lap, Snapshot Raw, Sample Sample);
 public sealed record Challenge(bool Created = false, bool Armed = false, int Count = 0, int? BestMs = null,
     int Target = ChallengeRules.Target, ChallengeRule Rule = ChallengeRule.ValidOnly,
-    int ValidCount = 0, int CompletedCount = 0);
+    int ValidCount = 0, int CompletedCount = 0, int? CompletedBestMs = null);
 public sealed record Totals(int Laps, int Valid, double DistanceM, long DriveMs);
 public sealed record Statistics(Totals Today, Totals Total, int? TodayBest, int? PersonalBest, int? SessionBest,
     int? Last, int? LastDelta, int?[] SectorBest, int?[] LastSectors, int? Theoretical, Challenge Challenge);

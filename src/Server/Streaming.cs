@@ -19,14 +19,18 @@ internal sealed partial class Streaming(Live live, Options options, LayoutStore 
     internal static string? Safe(string? value) =>
         value != null && AllowedName().IsMatch(value) && !SensitiveName().IsMatch(value) ? value : null;
 
+    private ChallengeEntry Entry(Observation current, RecordState storage) =>
+        ChallengeRules.Entry(options.Mode, storage.Run, current.Phase, live.Recording, current.Data?.Info, current.Source);
+
     public object Summary()
     {
         var o = live.Latest;
+        var storage = live.Storage;
         var current = o.Phase is Phase.Live or Phase.Paused ? o.Data : null;
         return new
         {
             Instance, options.Mode, live.Ready, o.Phase, o.Source, o.Sequence, o.Data?.Info,
-            sample = current, live.Recording, live.Storage, live.Stats, live.Diagnostics,
+            sample = current, live.Recording, storage, live.Stats, live.Diagnostics, entry = Entry(o, storage),
             error = live.StorageError ?? live.Error, live.Paused, live.Offline, live.Ended
         };
     }
@@ -82,10 +86,16 @@ internal sealed partial class Streaming(Live live, Options options, LayoutStore 
             type = "stats", data = s == null ? null : new
             {
                 s.PersonalBest, s.SessionBest, s.Last, s.LastDelta,
-                total = new { s.Total.DriveMs }, challenge = new { s.Challenge.Count, s.Challenge.Target }
+                total = new { s.Total.DriveMs }, challenge = new
+                {
+                    s.Challenge.Count, s.Challenge.Target, s.Challenge.Rule,
+                    completedCount = s.Challenge.Rule == ChallengeRule.Completed ? (int?)s.Challenge.CompletedCount : null
+                }
             }
         };
-        return new { type = "stats", data = s, run = live.Storage.Run, live.Storage.Buffered, live.Storage.WrittenMs };
+        var storage = live.Storage;
+        return new { type = "stats", data = s, storage.Run, storage.Buffered, storage.WrittenMs,
+            entry = Entry(live.Latest, storage) };
     }
 
     public async Task Handle(HttpContext context, bool overlay, CancellationToken stopping)

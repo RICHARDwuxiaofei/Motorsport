@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { DriveFrame, Event, Message, Mode, Phase, Route, Session, TraceRow, Vehicle } from './types'
 
 type Listener = () => void
@@ -172,5 +172,6 @@ export function useData<T>(path: string, revision: string | number = 0) {
     }).catch(e => { if (!ctl.signal.aborted) setResult({ path, error: e.message }) })
     return () => ctl.abort()
   }, [path, revision, attempt, generation])
-  return { ...(path === result.path ? result : {}), reload: () => retry(a => a + 1) }
+  const reload = useCallback(() => retry(a => a + 1), [])
+  return { ...(path === result.path ? result : {}), reload }
 }

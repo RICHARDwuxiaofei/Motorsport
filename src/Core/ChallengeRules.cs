@@ -3,6 +3,8 @@ using System.Text;
 
 namespace Nagi.Core;
 
+public enum ChallengeEntry { Isolated, Waiting, NoSignal, WrongSource, WrongLayout, WrongCar, Practice, Active }
+
 public static class ChallengeRules
 {
     public const int Target = 1000;
@@ -31,12 +33,25 @@ public static class ChallengeRules
     {
         var track = Id(info.Track);
         var layout = Id(info.Layout);
-        if (info.TrackLengthM is < 5000 or > 5300) return false;
+        if (info.TrackLengthM is not (>= 5000 and <= 5300) || info.OpenRoute) return false;
         return (track is "nurburgringgp" or "nurburgringgrandprix" &&
                 layout is "" or "gp" or "grandprix" or "full" or "nurburgringgp" or "gpstrecke" or "gpf1" or "gpcircuit")
             || (track is "nurburgring" && layout is "gp" or "grandprix" or "nurburgringgp" or "gpstrecke" or "gpf1" or "gpcircuit");
     }
 
     public static bool Eligible(SessionInfo info) =>
-        info.Game == Wire.Evo && IsGrandPrix(info) && IsGt3(info.Car) && !info.OpenRoute;
+        info.Game == Wire.Evo && IsGrandPrix(info) && IsGt3(info.Car);
+
+    public static ChallengeEntry Entry(CaptureMode mode, Run? run, Phase phase, bool recording,
+        SessionInfo? current, string? source)
+    {
+        if (mode != CaptureMode.Practice) return ChallengeEntry.Isolated;
+        if (phase is Phase.Waiting or Phase.Disconnected) return ChallengeEntry.Waiting;
+        if (!recording || phase is not (Phase.Live or Phase.Paused) || run == null ||
+            run.Info != current || run.Source != source || run.EndMs != null) return ChallengeEntry.NoSignal;
+        if (run.Source != Wire.Evo || run.Info.Game != Wire.Evo) return ChallengeEntry.WrongSource;
+        if (!IsGrandPrix(run.Info)) return ChallengeEntry.WrongLayout;
+        if (!IsGt3(run.Info.Car)) return ChallengeEntry.WrongCar;
+        return run.Challenge && run.Mode == CaptureMode.Practice ? ChallengeEntry.Active : ChallengeEntry.Practice;
+    }
 }

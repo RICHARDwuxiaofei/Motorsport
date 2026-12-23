@@ -42,7 +42,7 @@ public sealed class Recorder(Journal journal)
             var id = Guid.NewGuid().ToString("N");
             run = journal.Begin(id, s.Info, raw.Source, raw.UtcMs);
             var totals = journal.Statistics(s.Info, run.Id, raw.UtcMs);
-            tracker = new LapTracker(run, totals.PersonalBest, journal.Track(s.Info), totals.Challenge.Rule);
+            tracker = new LapTracker(run, totals.PersonalBest, journal.Track(s.Info));
             lastFlushUs = raw.MonoUs;
             lastCounter = null;
             LastLap = null;

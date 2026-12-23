@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
+import { checkChallenge } from './challenge.mjs'
 import { root, start, workspace } from '../../../tests/host.mjs'
 
 const data = await workspace()
@@ -184,12 +185,15 @@ try {
   await page.getByRole('heading', { name: /纽博格林 GP GT3 千圈挑战/ }).waitFor()
   await page.getByText(/隔离模式/).waitFor()
   assert.ok(await page.getByRole('button', { name: '创建正式挑战' }).isDisabled())
-  assert.ok(await page.getByRole('button', { name: '完整完成圈（含压白线）' }).isDisabled())
+  assert.ok(await page.getByRole('button', { name: '训练完整圈（含无效）' }).isDisabled())
   assert.ok(await page.getByRole('button', { name: '严格有效圈（仅游戏有效）' }).isDisabled())
-  await page.getByText('完整完成圈', { exact: true }).waitFor()
-  await page.getByText('其中严格有效圈', { exact: true }).waitFor()
+  await page.getByText('训练完整圈', { exact: true }).waitFor()
+  await page.getByText('正式最佳', { exact: true }).waitFor()
+  await inspect('challenge', 1366, 768, false)
+  await inspect('challenge', 2560, 1440, false)
   await inspect('challenge', 1920, 1080)
   console.log('PASS challenge rules, dual counters and demo isolation guard')
+  await checkChallenge(browser, svc.base)
 
   await visit('/settings')
   await page.getByRole('heading', { name: /系统设置与直播指南/ }).waitFor()

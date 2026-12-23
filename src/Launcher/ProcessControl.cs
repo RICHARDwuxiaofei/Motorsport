@@ -68,6 +68,7 @@ internal sealed class ProcessControl : IDisposable
                 Track: Str(info, "track"),
                 Car: Str(info, "car"),
                 ChallengeArmed: Bool(ch, "armed"),
+                Entry: Str(r, "entry"),
                 ChallengeCount: Int(ch, "count"),
                 ChallengeTarget: Int(ch, "target", 1000),
                 Error: Str(r, "error"));
@@ -79,7 +80,7 @@ internal sealed class ProcessControl : IDisposable
     }
 
     private static LiveSnapshot Offline() =>
-        new(null, false, null, false, null, null, false, null, null, null, false, 0, 1000, null);
+        new(null, false, null, false, null, null, false, null, null, null, false, null, 0, 1000, null);
 
     public async Task<(bool Ok, string Output)> StartServerAsync(
         LaunchMode mode, string? replayPath, Action<string> log, CancellationToken ct = default)

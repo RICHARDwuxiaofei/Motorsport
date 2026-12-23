@@ -204,7 +204,7 @@ export function SessionDetail({ id }: { id: string }) {
         : <div className="table-wrap"><table className="data-table">
           <thead><tr>
             <th>圈号</th><th>判定</th><th>原因</th><th>圈速</th><th>Δ vs 最佳</th>
-            <th>S1</th><th>S2</th><th>S3</th><th>挑战计入</th><th/>
+            <th>S1</th><th>S2</th><th>S3</th><th>正式挑战</th><th/>
           </tr></thead>
           <tbody>{laps.map(l => <tr key={l.id}>
             <td><b>LAP {pad(l.number)}</b></td>
@@ -293,7 +293,7 @@ export function LapDetail({ id }: { id: string }) {
       <div className="stat-box"><span>Δ vs 最佳</span><b className={tone(lap.deltaMs)}>{delta(lap.deltaMs)}</b></div>
       <div className="stat-box"><span>S1 / S2 / S3</span><b className="splits">{lap.sectors.map(split).join(' · ')}</b></div>
       <div className="stat-box"><span>最高速度</span><b>{peakSpeed >= 0 ? num(peakSpeed * (imperial ? .621371 : 1), 1, imperial ? ' mph' : ' km/h') : na}</b></div>
-      <div className="stat-box"><span>挑战计入</span><b>{lap.credited ? '已计入' : '未计入'}</b></div>
+      <div className="stat-box"><span>正式挑战</span><b>{lap.credited ? '已计入' : '未计入'}</b></div>
       <div className="stat-box"><span>帧范围</span><b>{lap.fromFrame} – {lap.toFrame}</b></div>
     </div>
 

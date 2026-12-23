@@ -9,11 +9,10 @@ internal static class LapChecks
     public static Run Session(CaptureMode mode = CaptureMode.Practice, bool armed = true, string source = Wire.Evo)
         => new(Guid.NewGuid().ToString("N"), Kunos.Decode(Synthetic.Evo()).Info, source, mode, 0, armed);
 
-    private static LapTracker Drive(Func<int, Sample, Sample>? change = null, Run? session = null, int first = 0,
-        ChallengeRule rule = ChallengeRule.ValidOnly)
+    private static LapTracker Drive(Func<int, Sample, Sample>? change = null, Run? session = null, int first = 0)
     {
         session ??= Session();
-        var tracker = new LapTracker(session, 12100, null, rule);
+        var tracker = new LapTracker(session, 12100);
         for (int i = first; i <= 130; ++i)
         {
             double progress = i % 120 / 120d;
@@ -89,20 +88,15 @@ internal static class LapChecks
                 Session(CaptureMode.Replay), Session(source: Wire.Bridge), Session(source: Wire.Demo) })
                 Is(!Drive(session: run).Completed.Any(l => l.Credited), "source isolation");
         });
-        Run("Completed rule credits full cut lap but still blocks pit, partial, gap, AI and replay", () =>
+        Run("Retain completed invalid laps for training without granting official credit", () =>
         {
-            var cutStrict = Drive((i, s) => i == 39 ? s with { LapValid = false } : s, rule: ChallengeRule.ValidOnly);
-            Equal(Verdict.Invalid, cutStrict.Completed[0].Verdict);
-            Is(cutStrict.Completed[0].FullLap, "cut lap is still full lap");
-            Is(!cutStrict.Completed[0].Credited, "strict rule excludes cut lap");
-
-            var cutCompleted = Drive((i, s) => i == 39 ? s with { LapValid = false } : s, rule: ChallengeRule.Completed);
+            var cutCompleted = Drive((i, s) => i == 39 ? s with { LapValid = false } : s);
             Equal(Verdict.Invalid, cutCompleted.Completed[0].Verdict);
             Equal(12000, cutCompleted.Completed[0].TimeMs);
             Is(cutCompleted.Completed[0].FullLap, "completed rule preserves full lap flag");
-            Is(cutCompleted.Completed[0].Credited, "completed rule credits full cut lap");
+            Is(!cutCompleted.Completed[0].Credited, "no credit for game-invalid laps");
 
-            var outLap = Drive((i, s) => i < 5 ? s with { InPit = true, LapValid = false } : s, rule: ChallengeRule.Completed);
+            var outLap = Drive((i, s) => i < 5 ? s with { InPit = true, LapValid = false } : s);
             Equal(Verdict.Incomplete, outLap.Completed[0].Verdict);
             Equal("Pit", outLap.Completed[0].Reason);
             Is(!outLap.Completed[0].FullLap && !outLap.Completed[0].Credited, "out-lap with pit never credited");
@@ -115,12 +109,32 @@ internal static class LapChecks
                 (i,s) => i == 50 ? s with { PlayerControlled = false } : s,
                 (i,s) => i == 50 ? s with { Phase = Phase.Replay } : s
             })
-                Is(!Drive(f, rule: ChallengeRule.Completed).Completed.Any(l => l.Credited), "unsafe completed credit");
-            Is(!Drive(first: 15, rule: ChallengeRule.Completed).Completed.Any(l => l.Credited), "partial completed lap");
+                Is(!Drive(f).Completed.Any(l => l.Credited), "unsafe completed credit");
+            Is(!Drive(first: 15).Completed.Any(l => l.Credited), "partial completed lap");
             foreach (var run in new[] { Session(armed: false), Session(CaptureMode.Demo),
                 Session(CaptureMode.Replay), Session(source: Wire.Bridge) })
-                Is(!Drive((i, s) => i == 39 ? s with { LapValid = false } : s, run, rule: ChallengeRule.Completed)
+                Is(!Drive((i, s) => i == 39 ? s with { LapValid = false } : s, run)
                     .Completed.Any(l => l.Credited), "isolated completed rule");
+        });
+        Run("Challenge preflight checks source, exact GP length, class and the current recording", () =>
+        {
+            var run = Session();
+            var info = run.Info;
+            ChallengeEntry Check(Run r, Phase phase = Phase.Live, bool recording = true) =>
+                ChallengeRules.Entry(r.Mode, r, phase, recording, r.Info, r.Source);
+            Equal(ChallengeEntry.Active, Check(run));
+            Equal(ChallengeEntry.Practice, Check(run with { Challenge = false }));
+            Equal(ChallengeEntry.Isolated, Check(Session(CaptureMode.Replay)));
+            Equal(ChallengeEntry.WrongSource, Check(Session(source: Wire.Bridge)));
+            Equal(ChallengeEntry.WrongCar, Check(run with { Info = info with { Car = "Huracan Super Trofeo EVO2" } }));
+            Equal(ChallengeEntry.WrongLayout, Check(run with { Info = info with { Layout = "Nordschleife" } }));
+            foreach (var m in new double?[] { null, double.NaN, 4999, 5301 })
+                Is(!ChallengeRules.Eligible(info with { TrackLengthM = m }), "missing or incorrect GP length");
+            Equal(ChallengeEntry.Waiting, Check(run, Phase.Disconnected));
+            Equal(ChallengeEntry.NoSignal, Check(run, Phase.Stale));
+            Equal(ChallengeEntry.NoSignal, Check(run, recording: false));
+            Equal(ChallengeEntry.NoSignal, ChallengeRules.Entry(CaptureMode.Practice, run,
+                Phase.Live, true, info with { Car = "Other" }, Wire.Evo));
         });
     }
 }

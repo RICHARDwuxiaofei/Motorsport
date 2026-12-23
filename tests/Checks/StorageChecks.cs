@@ -20,7 +20,7 @@ internal static class StorageChecks
         double pos = i % 120 / 120d;
         F(r.Graphics, 1244, (float)pos);
         I(r.Graphics, 188, (i % 120) * 100); I(r.Graphics, 2384, lap);
-        I(r.Graphics, 2396, lap > 0 ? 12000 : 0); I(r.Graphics, 2400, 0);
+        I(r.Graphics, 2396, lap > 0 ? (invalid ? 11960 : 12000) : 0); I(r.Graphics, 2400, 0);
         F(r.Graphics, 3136, (float)(100 * Math.Cos(Math.Tau * pos)));
         F(r.Graphics, 3144, (float)(100 * Math.Sin(Math.Tau * pos)));
         if (invalid && i == 50) r.Graphics[3121] = 0;
@@ -99,17 +99,23 @@ internal static class StorageChecks
 
             var switched = again.SetChallenge("rule-completed");
             Equal(ChallengeRule.Completed, switched.Rule);
-            Equal(2, switched.Count);
+            Equal(1, switched.Count);
+            Equal(12000, switched.BestMs);
+            Equal(11960, switched.CompletedBestMs);
+            Equal(12000, again.Statistics(info, badId, Origin).PersonalBest);
             Equal(1, switched.ValidCount);
             Equal(2, switched.CompletedCount);
             Equal(2, again.Credits().Count);
-            Is(again.Laps(badId)[0].Credited, "cut lap credited under Completed");
+            Is(!again.Laps(badId)[0].Credited, "invalid result has no official credit in either view");
+            Equal(1, again.Credits().Count(l => l.Credited));
             Equal(Verdict.Invalid, again.Laps(badId)[0].Verdict);
             again.Dispose();
 
             using var persisted = new Journal(root, CaptureMode.Practice);
             Equal(ChallengeRule.Completed, persisted.ChallengeState().Rule);
-            Equal(2, persisted.ChallengeState().Count);
+            Equal(1, persisted.ChallengeState().Count);
+            Equal(11960, persisted.ChallengeState().CompletedBestMs);
+            Equal(12000, persisted.ChallengeState().BestMs);
             Equal(1, persisted.ChallengeState().ValidCount);
             Equal(2, persisted.ChallengeState().CompletedCount);
             Is(!persisted.ChallengeState().Armed, "restart keeps rule but disarms");

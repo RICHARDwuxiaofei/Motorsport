@@ -56,6 +56,7 @@ internal sealed record LiveSnapshot(
     string? Track,
     string? Car,
     bool ChallengeArmed,
+    string? Entry,
     int ChallengeCount,
     int ChallengeTarget,
     string? Error);

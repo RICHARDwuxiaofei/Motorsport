@@ -12,6 +12,7 @@ export type Run = {
   bestMs: Value; challenge: boolean; endReason: string | null
 }
 export type ChallengeRule = 'ValidOnly' | 'Completed'
+export type ChallengeEntry = 'Isolated' | 'Waiting' | 'NoSignal' | 'WrongSource' | 'WrongLayout' | 'WrongCar' | 'Practice' | 'Active'
 export type Lap = {
   id: string; runId: string; number: number; startMs: number; endMs: number; timeMs: Value
   verdict: 'Valid' | 'Invalid' | 'Pending' | 'Incomplete'; reason: string; credited: boolean
@@ -20,7 +21,7 @@ export type Lap = {
 export type Event = { kind: string; utcMs: number; lap: number; detail: string | null }
 export type Challenge = {
   created: boolean; armed: boolean; count: number; target: number; bestMs: Value
-  rule: ChallengeRule; validCount: number; completedCount: number
+  rule: ChallengeRule; validCount: number; completedCount: number; completedBestMs: Value
 }
 export type Count = { laps: number; valid: number; distanceM: number; driveMs: number }
 export type Stats = {
@@ -70,7 +71,7 @@ export type Message =
   | { type: 'hello'; mode: Mode; generation: string }
   | { type: 'session'; data: Session | null }
   | { type: 'vehicle'; data: Vehicle | null }
-  | { type: 'stats'; data: Stats | null; run?: Run | null; buffered?: number; writtenMs?: number }
+  | { type: 'stats'; data: Stats | null; entry?: ChallengeEntry; run?: Run | null; buffered?: number; writtenMs?: number }
   | { type: 'map'; data: Route | null }
   | { type: 'diagnostics'; data: Diagnostic | null; error: string | null; ready: boolean
       ended: boolean; paused: boolean; offline: boolean; recording: boolean }

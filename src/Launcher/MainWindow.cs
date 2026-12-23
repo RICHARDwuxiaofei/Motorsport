@@ -150,6 +150,7 @@ internal sealed class MainWindow : Window
             FontFamily = Palette.Mono,
             FontSize = 12,
             Foreground = Palette.Mute,
+            TextWrapping = TextWrapping.Wrap,
             Text = "正在检测后台服务…"
         };
         Grid.SetColumn(liveMetaText, 1);
@@ -946,7 +947,20 @@ internal sealed class MainWindow : Window
             if (lv.Recording) parts.Add("录制中");
             if (lv.PollHz is > 0) parts.Add($"{lv.PollHz:0.0} Hz");
             if (!string.IsNullOrWhiteSpace(lv.Track)) parts.Add(lv.Track);
-            if (lv.ChallengeArmed) parts.Add($"挑战 {lv.ChallengeCount}/{lv.ChallengeTarget}");
+            if (lv.ChallengeArmed)
+            {
+                var status = lv.Entry switch
+                {
+                    "Active" => "正式计圈",
+                    "WrongCar" => "非白名单 GT3，本场不计入",
+                    "WrongSource" => "需要 EVO 直连，本场不计入",
+                    "WrongLayout" => "需要纽博格林 GP 布局，本场不计入",
+                    "Waiting" => "挑战待命",
+                    "Practice" => "本场普通练习",
+                    _ => "暂无法确认计圈状态"
+                };
+                parts.Add($"{status} · 有效 {lv.ChallengeCount}/{lv.ChallengeTarget}");
+            }
             liveMetaText.Text = string.Join(" · ", parts);
 
             string signature = $"{lv.Mode}|{lv.Phase}|{lv.Recording}|{latestTracked?.Pid}";

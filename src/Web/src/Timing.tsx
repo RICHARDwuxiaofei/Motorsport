@@ -1,5 +1,5 @@
 import { Flag, Trophy } from 'lucide-react'
-import { drive, link, position, stats } from './stream'
+import { drive, position, stats } from './stream'
 import { clamp, delta, duration, na, num, pad, pct, present, split, time, tone } from './format'
 import { labels, shown, useImperial } from './layouts'
 import type { Props } from './Driving'
@@ -72,11 +72,12 @@ export function Sectors({ t }: Props) {
 
 export function Goal({ small = false }: { small?: boolean }) {
   const c = stats.use()?.data?.challenge
-  const practicing = link.use().mode === 'Practice'
+  const training = c?.rule === 'Completed'
+  const count = training ? c.completedCount : c?.count
   return <div className={small ? 'goal inline' : 'goal'}>
-    <span><Trophy/> 千圈挑战 {practicing && c?.armed && <i>已开启</i>}</span>
-    <Bar value={c ? clamp(c.count / c.target) : null} color="#f3545f"/>
-    <b>{num(c?.count)} <small>/ {c?.target ?? 1000}</small></b>
+    <span><Trophy/> {training ? '训练 · 完整圈' : '千圈挑战 · 有效'}</span>
+    <Bar value={c && count != null ? clamp(count / c.target) : null} color={training ? '#edb550' : '#f3545f'}/>
+    <b>{num(count)} <small>/ {c?.target ?? 1000}</small></b>
   </div>
 }
 

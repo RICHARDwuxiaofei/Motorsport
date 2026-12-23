@@ -1,4 +1,10 @@
-import type { Phase, Value, Mode, Session } from './types'
+import type { Phase, Value, Mode, Session, ChallengeEntry } from './types'
+
+export const entryLabels: Record<ChallengeEntry, string> = {
+  Isolated: '隔离模式', Waiting: '挑战待命', NoSignal: '等待录制确认',
+  WrongSource: '需要 EVO 直连', WrongLayout: '赛道不符', WrongCar: '车型不符',
+  Practice: '普通练习', Active: '正式计圈中'
+}
 
 export const na = 'N/A'
 export type Qty = Value | undefined

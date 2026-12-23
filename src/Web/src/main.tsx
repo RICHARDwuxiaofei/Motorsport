@@ -14,7 +14,7 @@ import { Debug } from './Debug'
 import { History, LapDetail, SessionDetail } from './History'
 import { Settings } from './Settings'
 import { connect, link, session, stats, viewer } from './stream'
-import { displayMode, game, phaseName, track } from './format'
+import { displayMode, entryLabels, game, phaseName, track } from './format'
 import './base.css'
 import './board.css'
 import './pages.css'
@@ -53,7 +53,10 @@ function Header() {
   const l = link.use()
   const status = stats.use()
   const state = !l.connected ? '重连中' : l.phase === 'Live' ? 'LIVE' : phaseName[l.phase]
-  const mode = l.mode === 'Practice' && status?.run?.challenge ? '正式挑战' : l.mode && displayMode(l.mode)
+  const armed = l.mode === 'Practice' && status?.data?.challenge.armed
+  const entry = l.connected && (l.phase === 'Live' || l.phase === 'Paused') && l.recording
+    ? status?.entry ?? 'NoSignal' : 'Waiting'
+  const mode = armed ? entryLabels[entry] : l.mode && displayMode(l.mode)
   return <header className="top">
     <a href="/dashboard" title="驾驶仪表盘"><Brand/></a>
     <i className="divider"/>
@@ -63,7 +66,7 @@ function Header() {
         {meta?.car && <><i/><CarFront/><span>{meta.car}</span></>}</div>
     </div>
     <div className="signals">
-      {mode && <span className={l.mode !== 'Practice' ? 'tag yellow' : 'tag'}>{mode}</span>}
+      {mode && <span className={l.mode !== 'Practice' || (armed && entry !== 'Active') ? 'tag yellow' : 'tag'}>{mode}</span>}
       <span className={l.phase === 'Live' && l.connected ? 'green' : 'muted'}><i className="dot"/>{state}</span>
       {l.recording && <span className="red"><i className="dot"/>REC</span>}
     </div>

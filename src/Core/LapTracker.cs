@@ -1,8 +1,7 @@
 namespace Nagi.Core;
 
 /// <summary>Reduce an ordered series. Timer, counter and HUD can cross the line on different frames.</summary>
-public sealed class LapTracker(Run run, int? personalBest = null, Route? known = null,
-    ChallengeRule rule = ChallengeRule.ValidOnly)
+public sealed class LapTracker(Run run, int? personalBest = null, Route? known = null)
 {
     private sealed class SpanState(int number, long start, long first, bool fromLine, int? counter)
     {
@@ -174,8 +173,8 @@ public sealed class LapTracker(Run run, int? personalBest = null, Route? known =
         bool fullLap = complete && coherent && b.Counter && b.Clock && a.Human && time is > 0;
         bool eligible = run.Mode == CaptureMode.Practice && run.Source == Wire.Evo &&
             run.Challenge && ChallengeRules.Eligible(run.Info);
-        bool credit = eligible && (verdict == Verdict.Valid ||
-            (rule == ChallengeRule.Completed && verdict == Verdict.Invalid && fullLap));
+        // The optional training view must never change an official result in a raw chunk.
+        bool credit = eligible && verdict == Verdict.Valid;
         Completed.Add(new($"{run.Id}-{a.Number}", run.Id, a.Number, a.Start, b.End,
             time, verdict, reason, a.Splits, time - baseline, credit, a.First, b.Last, fullLap));
         if (verdict == Verdict.Valid && (baseline == null || time < baseline)) baseline = time;
