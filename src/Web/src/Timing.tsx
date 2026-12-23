@@ -35,8 +35,8 @@ export function Best({ t, broadcast }: Props) {
   const st = stats.use()?.data
   const d = position.use()?.data
   const entries = [
-    ['personal', 'PB', st?.personalBest], ['session', 'SESSION', st?.sessionBest ?? d?.bestMs],
-    ['today', 'TODAY', st?.todayBest], ['ideal', 'OPTIMAL', st?.theoretical ?? d?.idealMs],
+    ['personal', 'PB', st?.personalBest], ['today', 'TODAY', st?.todayBest],
+    ['session', 'SESSION', st?.sessionBest ?? d?.bestMs], ['ideal', 'OPTIMAL', st?.theoretical ?? d?.idealMs],
     ['last', 'LAST LAP', st?.last ?? d?.lastMs]
   ] as const
   return <div className="best-list">
@@ -97,7 +97,16 @@ export function Statistics({ t }: Props) {
     {shown(t,'challenge') && <Goal small/>}
   </div>
 }
-export function DriveTime() {
+export function DriveTime({ t }: Props) {
   const total = stats.use()?.data?.total
-  return <div className="drive-time"><span>累计驾驶 <small>DRIVE TIME</small></span><b>{duration(total?.driveMs)}</b></div>
+  const imperial = useImperial(t)
+  const showTime = !t.fields.length || shown(t, 'elapsed')
+  const showDist = shown(t, 'distance')
+  const dist = present(total?.distanceM)
+    ? num(total.distanceM * (imperial ? .000621371 : .001), 1, imperial ? ' MI' : ' KM')
+    : na
+  return <div className="drive-time">
+    {showTime && <div><span>累计驾驶 <small>DRIVE TIME</small></span><b>{duration(total?.driveMs)}</b></div>}
+    {showDist && <div><span>总里程 <small>TOTAL DIST</small></span><b>{dist}</b></div>}
+  </div>
 }

@@ -77,6 +77,7 @@ internal sealed class NativeTelemetryState
     public int TodayLaps { get; set; }
     public int TotalLaps { get; set; }
     public long TotalDriveMs { get; set; }
+    public double TotalDistanceM { get; set; }
     public bool ChallengeArmed { get; set; }
     public string ChallengeRule { get; set; } = "ValidOnly";
     public int ChallengeCount { get; set; }
@@ -328,6 +329,8 @@ internal sealed class TelemetryClient : IDisposable
             state.TotalLaps = Int(tot, "laps") ?? state.TotalLaps;
             if (tot.TryGetProperty("driveMs", out var dm) && dm.ValueKind == JsonValueKind.Number)
                 state.TotalDriveMs = dm.GetInt64();
+            if (tot.TryGetProperty("distanceM", out var dist) && dist.ValueKind == JsonValueKind.Number)
+                state.TotalDistanceM = dist.GetDouble();
         }
         if (TryObj(s, "challenge", out var ch))
         {

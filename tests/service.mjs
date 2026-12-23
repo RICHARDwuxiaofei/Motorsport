@@ -43,6 +43,7 @@ try {
   assert.deepEqual(Object.keys(viewer).sort(), ['drive', 'hello', 'layout', 'map', 'session', 'stats', 'vehicle'])
   assert.deepEqual(Object.keys(viewer.session.data).sort(), ['game', 'layout', 'track'])
   assert.deepEqual(Object.keys(viewer.vehicle.data).sort(), ['pressure', 'tyreCore'])
+  assert.ok('todayBest' in viewer.stats.data && typeof viewer.stats.data.total.distanceM === 'number')
   const goal = viewer.stats.data.challenge
   assert.equal(goal.rule, 'ValidOnly')
   assert.equal(goal.count, 0)

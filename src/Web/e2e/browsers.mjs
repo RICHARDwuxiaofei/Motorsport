@@ -73,6 +73,8 @@ try {
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor),'rgba(0, 0, 0, 0)')
   assert.ok(await page.evaluate(() => document.documentElement.classList.contains('transparent')))
   assert.doesNotMatch(await page.locator('body').innerText(),/RAM|CPU|GPU|Nagi GT3|采集|诊断|录制|本机/i)
+  await page.getByText('当天最佳').waitFor()
+  await page.getByText('总里程').waitFor()
   await inspect('overlay',1920,1080)
   await inspect('overlay',2560,1440)
   console.log('PASS transparent viewer, no controls, no driver-only fields')

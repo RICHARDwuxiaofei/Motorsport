@@ -85,8 +85,8 @@ internal sealed partial class Streaming(Live live, Options options, LayoutStore 
         {
             type = "stats", data = s == null ? null : new
             {
-                s.PersonalBest, s.SessionBest, s.Last, s.LastDelta,
-                total = new { s.Total.DriveMs }, challenge = new
+                s.PersonalBest, s.TodayBest, s.SessionBest, s.Last, s.LastDelta,
+                total = new { s.Total.DriveMs, s.Total.DistanceM }, challenge = new
                 {
                     s.Challenge.Count, s.Challenge.Target, s.Challenge.Rule,
                     completedCount = s.Challenge.Rule == ChallengeRule.Completed ? (int?)s.Challenge.CompletedCount : null

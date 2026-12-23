@@ -150,7 +150,7 @@
 .totals span { font-size: .93em; color: var(--mute) }
 .totals b { font-size: 1.44em; line-height: 1.18; letter-spacing: -.04em }
 .totals small { font: 500 .79em var(--mono); letter-spacing: -.02em }
-.goal,.drive-time { display: flex; align-items: center; justify-content: space-between; gap: 1em; white-space: nowrap;
+.goal { display: flex; align-items: center; justify-content: space-between; gap: 1em; white-space: nowrap;
   padding: 2cqh 4cqw; font-size: calc(min(21cqh,4.6cqw)*var(--scale)) }
 .goal>span { display: inline-flex; align-items: center; gap: .53em; font-weight: 600; color: #d2dbe8 }
 .goal svg { color: var(--amber) }
@@ -159,8 +159,12 @@
 .goal b { font-size: 1.32em; line-height: 1 }
 .goal small { font: 500 .83em var(--mono) }
 .goal.inline { border-top: 1px solid #303a48; font-size: 1em; padding: .84em 0 }
-.drive-time b { font-size: 1.24em }
-.drive-time small { display: block; margin-top: .4em }
+.drive-time { display: flex; flex-direction: column; justify-content: space-evenly; gap: .18em; white-space: nowrap;
+  padding: 4cqh 4.5cqw; font-size: calc(min(18cqh,3.8cqw)*var(--scale)) }
+.drive-time>div { display: flex; align-items: baseline; justify-content: space-between; gap: .9em }
+.drive-time span { color: #c0cbd9; display: inline-flex; align-items: baseline; gap: .55em }
+.drive-time small { font-size: .82em; color: #8192a8 }
+.drive-time b { font-size: 1.24em; line-height: 1.1; letter-spacing: -.025em }
 .curve { position: relative; display: flex; flex-direction: column; font-size: calc(min(8.5cqh,2.45cqw)*var(--scale)); padding: 1.8cqh .36em .36em }
 .chart-keys { display: flex; justify-content: flex-end; align-items: center; gap: 1.7em; padding: .55em var(--pad); color: #a8b6c9; white-space: nowrap }
 .chart-keys>span { display: inline-flex; align-items: center; gap: .55em; font-size: .9em }

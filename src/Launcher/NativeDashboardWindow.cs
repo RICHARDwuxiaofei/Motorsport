@@ -329,8 +329,8 @@ internal sealed class NativeDashboardWindow : Window
 
         var timesList = new StackPanel();
         pbText = AddMetricRow(timesList, "历史最佳 PB", Palette.Blue);
-        sessionBestText = AddMetricRow(timesList, "本场最佳 SESSION", Brushes.White);
-        todayBestText = AddMetricRow(timesList, "今日最佳 TODAY", Palette.Ink);
+        todayBestText = AddMetricRow(timesList, "当天最佳 TODAY", Brushes.White);
+        sessionBestText = AddMetricRow(timesList, "本场最佳 SESSION", Palette.Ink);
         lastLapText = AddMetricRow(timesList, "上一圈 LAST", Palette.Mute);
         bestStack.Children.Add(timesList);
 
@@ -722,7 +722,7 @@ internal sealed class NativeDashboardWindow : Window
                 "Waiting" => "挑战待命",
                 _ => "已开启"
             };
-            challengeSubText.Text = $"{entryText} · 正式 {s.ChallengeCount} · 完整 {s.ChallengeCompleted}";
+            challengeSubText.Text = $"{entryText} · 正式 {s.ChallengeCount} · 完整 {s.ChallengeCompleted} · 总里程 {s.TotalDistanceM / 1000.0:0.1} km";
 
             // Inputs & Aids
             SetBar(throttleFill, throttlePct, s.Throttle);

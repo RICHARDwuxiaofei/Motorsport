@@ -7,7 +7,7 @@ import type { LucideIcon } from 'lucide-react'
 export const labels = {
   speed: '速度', rpm: '转速', gear: '挡位', throttle: '油门', brake: '刹车', clutch: '离合',
   handbrake: '手刹', steer: '转向', current: '当前圈', delta: '实时差值', last: '上一圈',
-  personal: '历史最佳', session: '会话最佳', today: '今日最佳', previous: '上一圈差值',
+  personal: '历史最佳', session: '会话最佳', today: '当天最佳', previous: '上一圈差值',
   ideal: '理论最佳', pressure: '胎压', temperature: '胎温', brakes: '刹车温度', fuel: '燃油',
   aids: '辅助系统', elapsed: '时长', laps: '圈数', valid: '有效率', distance: '里程',
   challenge: '挑战进度', best: '最佳分段', engine: '引擎', weather: '环境', version: '来源', progress: '进度'
@@ -27,7 +27,7 @@ export const registry = {
   fuel: { title: '燃油', caption: 'Fuel', icon: Fuel, fields: ['fuel', 'aids', 'engine', 'weather'] },
   curve: { title: '实时遥测', caption: 'Live telemetry', icon: Activity, fields: ['throttle', 'brake', 'speed', 'steer'] },
   challenge: { title: '千圈挑战', caption: 'GP 1000', icon: Trophy, fields: ['challenge'], broadcast: true },
-  duration: { title: '累计驾驶', caption: 'Drive time', icon: Clock3, fields: ['elapsed'], broadcast: true },
+  duration: { title: '累计驾驶', caption: 'Drive & distance', icon: Clock3, fields: ['elapsed', 'distance'], broadcast: true },
   brand: { title: '赛事标识', caption: 'Identity', icon: Flag, fields: ['version'], broadcast: true },
   gforce: { title: '加速度', caption: 'G force', icon: Crosshair, fields: [] },
   system: { title: '硬件监控', caption: 'Performance', icon: Cpu, fields: [] },
@@ -37,7 +37,7 @@ export type Kind = keyof typeof registry
 export const spec = (kind: Kind): Spec => registry[kind] ?? { title: '未知', caption: 'Unknown', icon: Zap, fields: [] }
 export const kinds = (overlay: boolean) => (Object.keys(registry) as Kind[]).filter(k => !overlay || spec(k).broadcast)
 export function channels(k: Kind, overlay: boolean) {
-  if (overlay && k === 'best') return ['personal', 'session', 'last', 'previous'] as Field[]
+  if (overlay && k === 'best') return ['personal', 'today', 'session', 'last', 'previous'] as Field[]
   if (overlay && k === 'pedals') return ['throttle', 'brake'] as Field[]
   if (overlay && k === 'tyres') return ['temperature', 'pressure'] as Field[]
   return [...spec(k).fields]
@@ -63,8 +63,9 @@ export function defaults(overlay: boolean): Book {
   if (overlay) return { schema: 1, active: 'broadcast', locked: false, presets: [
     { id: 'broadcast', name: '直播 · Broadcast', items: [
       v('brand', 0, 0, 6, 2), v('challenge', 0, 2, 6, 2), v('timer', 19, 0, 5, 4),
-      v('best', 19, 4, 5, 3), { ...v('map', 0, 16, 6, 6), opacity: 0, fields: [] },
-      v('duration', 0, 22, 5, 2), v('speed', 19, 18, 5, 4), v('pedals', 19, 22, 5, 2)
+      { ...v('best', 19, 4, 5, 3), fields: ['personal', 'today', 'last', 'previous'] },
+      { ...v('map', 0, 16, 6, 6), opacity: 0, fields: [] },
+      v('duration', 0, 22, 6, 2), v('speed', 19, 18, 5, 4), v('pedals', 19, 22, 5, 2)
     ] }
   ] }
   return { schema: 1, active: 'gt3', locked: false, presets: [
