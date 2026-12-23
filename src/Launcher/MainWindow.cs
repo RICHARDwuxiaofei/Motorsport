@@ -18,7 +18,10 @@ internal sealed class MainWindow : Window
     private readonly ProcessControl ctl;
     private readonly DispatcherTimer pollTimer;
 
+    private readonly ConfigDocument document;
+    private readonly bool preview;
     private ServerConfig savedConfig;
+    private bool restartPending;
     private LauncherPrefs prefs;
     private LaunchMode selectedMode = LaunchMode.Practice;
     private string? selectedDirtGame;
@@ -72,12 +75,15 @@ internal sealed class MainWindow : Window
     // Log panel
     private readonly TextBox logBox;
 
-    public MainWindow(string repoRoot)
+    public MainWindow(string repoRoot, bool preview = false)
     {
         root = repoRoot;
         ctl = new ProcessControl(root);
-        savedConfig = ConfigStore.LoadConfig(root);
-        prefs = ConfigStore.LoadPrefs(root);
+        this.preview = preview;
+        document = new ConfigDocument(root);
+        if (!preview) document.Reload();
+        savedConfig = document.Value;
+        prefs = preview ? new LauncherPrefs() : ConfigStore.LoadPrefs(root);
         selectedMode = Enum.TryParse<LaunchMode>(prefs.LastMode, true, out var parsed) ? parsed : LaunchMode.Practice;
         selectedDirtGame = savedConfig.DirtGame;
 
@@ -215,7 +221,12 @@ internal sealed class MainWindow : Window
         replayGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         replayGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         replayPathBox = new TextBox { Text = prefs.LastReplayPath ?? "" };
-        replayPathBox.TextChanged += (_, _) => SavePrefsSilent();
+        replayPathBox.TextChanged += (_, _) =>
+        {
+            if (latestLive?.Mode == "Replay") restartPending = true;
+            SavePrefsSilent();
+            UpdateControlsState();
+        };
         replayGrid.Children.Add(replayPathBox);
         var pickFileBtn = new Button { Content = "选文件", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(10, 5, 10, 5) };
         pickFileBtn.Click += (_, _) => PickReplayFile();
@@ -434,11 +445,19 @@ internal sealed class MainWindow : Window
         cfgActions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         saveCfgBtn = new Button { Content = "保存配置", Padding = new Thickness(12, 7, 12, 7) };
-        saveCfgBtn.Click += (_, _) => SaveConfigAction();
+        saveCfgBtn.Click += (_, _) =>
+        {
+            if (document.Error != null) LoadConfigAction(restore: false);
+            else SaveConfigAction();
+        };
         cfgActions.Children.Add(saveCfgBtn);
 
         resetCfgBtn = new Button { Content = "恢复默认", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(10, 7, 10, 7) };
-        resetCfgBtn.Click += (_, _) => ResetDefaultsAction();
+        resetCfgBtn.Click += (_, _) =>
+        {
+            if (document.Error != null) LoadConfigAction(restore: true);
+            else ResetDefaultsAction();
+        };
         Grid.SetColumn(resetCfgBtn, 1);
         cfgActions.Children.Add(resetCfgBtn);
 
@@ -523,25 +542,29 @@ internal sealed class MainWindow : Window
         dirtyConfig = false;
         UpdateControlsState();
 
-        AppendLog($"启动器就绪 · 工作目录：{IOPath.GetFileName(root)}");
+        if (document.Error != null) ShowBanner(document.Error, "red");
+        AppendLog(preview ? "启动器预览 · 默认设置" : "启动器就绪");
 
         pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
         pollTimer.Tick += async (_, _) => await RefreshLiveAsync();
         Loaded += async (_, _) =>
         {
+            if (preview) { ApplyLiveStatus(savedConfig.Port); return; }
             await RefreshLiveAsync();
             pollTimer.Start();
         };
         Closing += async (_, e) =>
         {
+            if (preview) return;
+            if (busy) { e.Cancel = true; return; }
             pollTimer.Stop();
             SavePrefsSilent();
             if (keepRunningCheck.IsChecked != true && IsServerRunning())
             {
                 e.Cancel = true;
-                keepRunningCheck.IsChecked = true;
                 await StopServerActionAsync();
-                Close();
+                if (IsServerRunning()) pollTimer.Start();
+                else Close();
             }
         };
         Closed += (_, _) => ctl.Dispose();
@@ -693,9 +716,9 @@ internal sealed class MainWindow : Window
     private void UpdateControlsState()
     {
         bool running = IsServerRunning();
-        bool needRestart = running && (dirtyConfig || ModeDiffersFromRunning());
-
-        primaryBtn.IsEnabled = !busy;
+        bool needRestart = running && (dirtyConfig || restartPending || ModeDiffersFromRunning());
+        bool invalid = document.Error != null;
+        primaryBtn.IsEnabled = !busy && (!invalid || (running && !needRestart));
         primaryBtn.Content = busy ? "处理中…"
             : needRestart ? "保存并重启服务"
             : running ? "打开驾驶主屏"
@@ -703,11 +726,13 @@ internal sealed class MainWindow : Window
             : selectedMode == LaunchMode.Replay ? "启动录像回放"
             : "启动真实练习服务";
 
-        restartBtn.IsEnabled = !busy && running;
+        restartBtn.IsEnabled = !busy && running && !invalid;
         stopBtn.IsEnabled = !busy && running;
-        saveCfgBtn.IsEnabled = !busy && dirtyConfig;
-        resetCfgBtn.IsEnabled = !busy;
-        buildBtn.IsEnabled = !busy;
+        saveCfgBtn.Content = invalid ? "重新载入" : "保存配置";
+        saveCfgBtn.IsEnabled = !busy && (invalid || dirtyConfig);
+        resetCfgBtn.Content = invalid ? "恢复备份" : "恢复默认";
+        resetCfgBtn.IsEnabled = !busy && (!invalid || document.CanRestore);
+        buildBtn.IsEnabled = !busy && !invalid;
         simHubInstallBtn.IsEnabled = !busy;
         shortcutBtn.IsEnabled = !busy;
 
@@ -741,7 +766,7 @@ internal sealed class MainWindow : Window
             Dispatcher.BeginInvoke(() => AppendLog(message));
             return;
         }
-        string line = $"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}";
+        string line = preview ? message + Environment.NewLine : $"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}";
         logBox.AppendText(line);
         if (logBox.LineCount > 400)
         {
@@ -794,6 +819,7 @@ internal sealed class MainWindow : Window
 
     private void SavePrefsSilent()
     {
+        if (preview) return;
         prefs = new LauncherPrefs
         {
             LastMode = selectedMode.ToString(),
@@ -816,7 +842,8 @@ internal sealed class MainWindow : Window
         }
         try
         {
-            ConfigStore.SaveConfig(root, cfg);
+            document.Save(cfg);
+            restartPending |= IsServerRunning() && savedConfig != cfg;
             savedConfig = cfg;
             dirtyConfig = false;
             UpdateControlsState();
@@ -830,15 +857,44 @@ internal sealed class MainWindow : Window
         }
         catch (Exception ex)
         {
+            UpdateControlsState();
             ShowBanner("保存配置失败：" + ex.Message, "red");
             AppendLog("保存配置失败：" + ex.Message);
             return false;
         }
     }
 
+    private void LoadConfigAction(bool restore)
+    {
+        try
+        {
+            if (restore)
+            {
+                if (MessageBox.Show(this, "将恢复上次备份，现有文件将保留在 .local 目录。", "恢复配置",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                document.Restore();
+            }
+            else document.Reload();
+            if (document.Error != null) { ShowBanner(document.Error, "red"); return; }
+            restartPending |= IsServerRunning() && savedConfig != document.Value;
+            savedConfig = document.Value;
+            FillConfig(savedConfig);
+            dirtyConfig = false;
+            ShowBanner(restore ? "配置备份已恢复，原文件已保留。" : "已重新载入本机配置。", "green");
+        }
+        catch (Exception ex) { ShowBanner("恢复失败，当前配置已保留。" + ex.Message, "red"); }
+        finally { UpdateControlsState(); }
+    }
+
     private void ResetDefaultsAction()
     {
-        var def = new ServerConfig();
+        FillConfig(new ServerConfig());
+        MarkDirty();
+        ShowBanner("已恢复默认参数，点击“保存配置”或“启动/重启服务”生效。", "amber");
+    }
+
+    private void FillConfig(ServerConfig def)
+    {
         portBox.Text = def.Port.ToString();
         hzBox.Text = def.SampleHz.ToString();
         dataDirBox.Text = def.DataDirectory;
@@ -846,13 +902,11 @@ internal sealed class MainWindow : Window
         selectedDirtGame = def.DirtGame;
         dirtPortBox.Text = def.DirtPort.ToString();
         lanCheck.IsChecked = def.Viewer.Enabled;
-        lanBindBox.Text = "";
-        lanViewerBox.Text = "";
+        lanBindBox.Text = def.Viewer.BindAddress ?? "";
+        lanViewerBox.Text = def.Viewer.ViewerAddress ?? "";
         lanPortBox.Text = def.Viewer.Port.ToString();
         ApplyDirtVisuals();
         UpdateLanEnabled();
-        MarkDirty();
-        ShowBanner("已恢复默认参数，点击“保存配置”或“启动/重启服务”生效。", "amber");
     }
 
     private async Task RefreshLiveAsync()
@@ -927,7 +981,7 @@ internal sealed class MainWindow : Window
     {
         if (busy) return;
         bool running = IsServerRunning();
-        if (running && !dirtyConfig && !ModeDiffersFromRunning())
+        if (running && !dirtyConfig && !restartPending && !ModeDiffersFromRunning())
         {
             OpenRoute("/dashboard");
             return;
@@ -955,6 +1009,7 @@ internal sealed class MainWindow : Window
                 if (!string.IsNullOrWhiteSpace(output)) AppendLog(output);
                 return;
             }
+            restartPending = false;
             ShowBanner($"服务已启动（{selectedMode}，端口 {ActivePort()}）。", "green");
             if (autoOpenCheck.IsChecked == true)
                 OpenRoute("/dashboard");
@@ -963,12 +1018,14 @@ internal sealed class MainWindow : Window
 
     private async Task RestartServerAsync()
     {
+        var port = ActivePort();
+        var instance = ActiveInstance();
         if (!SaveConfigAction(silentSuccess: true)) return;
         SavePrefsSilent();
         await RunBusyAsync("正在重启服务以应用新模式与配置…", async () =>
         {
             AppendLog("正在停止旧服务实例…");
-            var (stopped, msg, _) = await ctl.StopServerAsync(ActivePort(), ActiveInstance(), false, AppendLog);
+            var (stopped, msg, _) = await ctl.StopServerAsync(port, instance, false, AppendLog);
             AppendLog(msg);
             if (!stopped)
             {
@@ -983,6 +1040,7 @@ internal sealed class MainWindow : Window
                 ShowBanner("重启失败，请查看下方日志。", "red");
                 return;
             }
+            restartPending = false;
             ShowBanner($"服务已重启（{selectedMode}，端口 {ActivePort()}）。", "green");
             if (autoOpenCheck.IsChecked == true)
                 OpenRoute("/dashboard");
@@ -1012,6 +1070,7 @@ internal sealed class MainWindow : Window
     private async Task BuildActionAsync()
     {
         bool wasRunning = IsServerRunning();
+        if (wasRunning && !SaveConfigAction(silentSuccess: true)) return;
         await RunBusyAsync("正在执行本地重新编译（Web + Server）…", async () =>
         {
             if (wasRunning)
@@ -1036,6 +1095,7 @@ internal sealed class MainWindow : Window
             {
                 AppendLog("正在恢复启动服务…");
                 var (restarted, _) = await ctl.StartServerAsync(selectedMode, replayPathBox.Text.Trim(), AppendLog);
+                if (restarted) restartPending = false;
                 await RefreshLiveAsync();
                 ShowBanner(restarted ? "本地编译完成，服务已自动恢复运行。" : "本地编译完成，但自动重启服务失败。", restarted ? "green" : "amber");
             }

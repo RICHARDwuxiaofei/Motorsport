@@ -51,7 +51,7 @@ public sealed record Options
         }
         var path = Value("--config") ?? "config/config.json";
         if (Value("--config") != null && !File.Exists(path)) throw new ArgumentException("Missing config");
-        var cfg = File.Exists(path) ? JsonSerializer.Deserialize<Options>(File.ReadAllBytes(path), Wire.Json)
+        var cfg = File.Exists(path) ? JsonSerializer.Deserialize<Options>(File.ReadAllText(path), Wire.Json)
                   ?? throw new InvalidDataException("Missing configuration") : new Options();
         var replay = Value("--replay");
         if (replay != null && args.Contains("--demo")) throw new ArgumentException("Conflicting modes");

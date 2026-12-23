@@ -18,12 +18,13 @@
 
 - Windows 10 / 11 x64
 - [.NET 10 SDK](global.json) (or project-local SDK under `.tools/dotnet`)
-- Node.js 22+ and npm (for building the React / Vite frontend)
+- Node.js 22+ and npm for the React / Vite client
+- Windows PowerShell 5.1 or PowerShell 7 for the launch scripts. Install both to run the two-shell regression suite.
 - *(Optional)* .NET Framework 4.8 Developer Pack + local SimHub installation, only if building the optional SimHub Bridge
 
 ### Desktop Launcher & One-Click Start / Stop
 
-For daily driving, you can launch everything from the native Windows dark control panel (**Nagi Motorsport Launcher**) — choose Practice / Demo / Replay mode, toggle SimHub, DiRT UDP, or LAN overlay, open the dashboard in a frameless app window, copy the transparent OBS URL, and start/stop/rebuild without touching PowerShell:
+Open **Nagi Motorsport Launcher** for daily use. Choose Demo first to check the dashboard without starting a real recording. Practice waits for a supported game. Replay reads a local raw file or session directory in isolation. The launcher also controls the optional SimHub, DiRT and LAN inputs, opens an app window, and copies the OBS address.
 
 ```powershell
 # Create a "Nagi Motorsport" shortcut on your Desktop (builds the launcher automatically)
@@ -33,7 +34,9 @@ For daily driving, you can launch everything from the native Windows dark contro
 .\Start-NagiLauncher.ps1
 ```
 
-You can also run the background service directly from PowerShell in the repository root. `Start-NagiMotorsport.ps1` automatically builds the frontend and server on first run, starts the background service, waits until ready, and opens the dashboard:
+After a source update, stop the service and close the launcher before rebuilding with `.\Build-NagiMotorsport.ps1`. Running processes keep their existing code until restarted. If Windows reports a locked executable, close that copy and rebuild.
+
+You can also start the service directly from the project root. Pick one of the following start commands. The script builds missing files, waits for the new server to report ready, then opens the dashboard.
 
 ```powershell
 # Start real Practice mode (waits for Assetto Corsa EVO / AC / DiRT / SimHub)
@@ -46,22 +49,27 @@ You can also run the background service directly from PowerShell in the reposito
 .\Start-NagiMotorsport.ps1 -Demo
 
 # Replay a previously recorded L0 .nagi chunk or session folder (isolated Replay mode)
-.\Start-NagiMotorsport.ps1 -Replay .\path\to\session-or-chunk.nagi
+.\Start-NagiMotorsport.ps1 -Replay ".\my recordings\session-or-chunk.nagi"
 
 # Gracefully flush storage and stop the background server
 .\Stop-NagiMotorsport.ps1
 ```
+
+Use `-NoBrowser` to suppress the browser and `-Foreground` to keep the process in the terminal. Stop the current instance before changing ports. The scripts verify identity, process creation time and port. If a stop is refused, check which instance is running. Use `-Force` only after a graceful stop times out. It can discard the final uncommitted samples and cannot override an identity mismatch.
 
 ### Reproducible Local Build & Automated Verification
 
 All builds and test suites run locally without requiring cloud CI minutes (`.github/workflows/ci.yml` is configured for manual `workflow_dispatch` only):
 
 ```powershell
-# Build web client, build .NET server, and run core automated checks
+# Build the web client, server and launcher, then run the core checks
 .\Build-NagiMotorsport.ps1
 
 # Run full service integration suite (WebSocket isolation, exports, verify/reparse, crash recovery)
 node tests/service.mjs
+
+# Exercise startup, paths with spaces and shutdown guards in both PowerShell versions
+node tests/launcher.mjs
 
 # Run Playwright browser E2E suite (dashboard, editors, history, challenge, overlay, reconnect)
 npm --prefix src/Web run test:e2e
@@ -88,7 +96,15 @@ npm --prefix src/Web run test:e2e
 
 ## Configuration & Optional LAN Broadcast
 
-Runtime settings live in an untracked local file `config/config.json` (copy from [config/config.example.json](config/config.example.json)) and may be overridden via environment variables (see [.env.example](.env.example)):
+The launcher reads `config/config.json`. On a fresh install, use its defaults or copy [config/config.example.json](config/config.example.json). Command-line options take priority over the [environment overrides](.env.example), followed by the configuration file. The application reads process environment variables directly.
+
+**Recovering settings.** When a changed configuration is saved, its previous validated version goes to `.local/config.previous.json`. A missing file allows first-run defaults. A malformed or externally changed file blocks automatic saves and service starts.
+
+1. Repair the JSON and click **重新载入** to reload it. Preserve the original data directory to keep seeing the same history.
+2. Alternatively, choose **恢复备份** if available. Confirming restores a validated backup and keeps the displaced file in `.local/config.replaced-*.json`.
+3. Restart a running service for changed settings to take effect. Keep all of these files private.
+
+A minimal local configuration follows.
 
 ```json
 {

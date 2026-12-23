@@ -30,7 +30,7 @@ internal static class Program
         try
         {
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-            var win = new MainWindow(ConfigStore.FindRepoRoot());
+            var win = new MainWindow(ConfigStore.FindRepoRoot(), preview: screenshotPath != null);
             if (screenshotPath != null)
             {
                 win.ShowActivated = false;

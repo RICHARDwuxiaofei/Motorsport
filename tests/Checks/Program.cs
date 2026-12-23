@@ -145,6 +145,7 @@ LapChecks.All();
 StorageChecks.All();
 InputChecks.All();
 ServerChecks.All();
+LauncherChecks.All();
 if (OperatingSystem.IsWindows()) Run("Windows read-only mappings and independent page cadence", TestPages);
 Console.WriteLine($"{Passed} checks passed.");
 

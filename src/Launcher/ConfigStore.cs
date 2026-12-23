@@ -88,30 +88,6 @@ internal static class ConfigStore
     public static string PrefsPath(string root) => Path.Combine(root, ".local", "launcher-prefs.json");
     public static string StatePath(string root) => Path.Combine(root, ".local", "nagi-server.json");
 
-    public static ServerConfig LoadConfig(string root)
-    {
-        var path = ConfigPath(root);
-        if (!File.Exists(path)) return new ServerConfig();
-        try
-        {
-            var cfg = JsonSerializer.Deserialize<ServerConfig>(File.ReadAllBytes(path), Json);
-            return cfg ?? new ServerConfig();
-        }
-        catch
-        {
-            return new ServerConfig();
-        }
-    }
-
-    public static void SaveConfig(string root, ServerConfig config)
-    {
-        var path = ConfigPath(root);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(config, Json) + Environment.NewLine);
-        File.Move(tmp, path, true);
-    }
-
     public static LauncherPrefs LoadPrefs(string root)
     {
         var path = PrefsPath(root);
