@@ -18,6 +18,14 @@ export type Lap = {
   verdict: 'Valid' | 'Invalid' | 'Pending' | 'Incomplete'; reason: string; credited: boolean
   deltaMs: Value; sectors: Value[]; fromFrame: number; toFrame: number; fullLap?: boolean
 }
+export type LapPeer = {
+  id: string; runId: string; number: number; endMs: number; timeMs: number
+  verdict: Lap['verdict']; sameSession: boolean; isBest: boolean
+}
+export type ProgressionPoint = {
+  id: string; runId: string; number: number; endMs: number; timeMs: number
+  verdict: Lap['verdict']; game: string; car: string | null; track: string | null; layout: string | null
+}
 export type Event = { kind: string; utcMs: number; lap: number; detail: string | null }
 export type Challenge = {
   created: boolean; armed: boolean; count: number; target: number; bestMs: Value

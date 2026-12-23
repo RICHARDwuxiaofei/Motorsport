@@ -29,11 +29,11 @@
 .filter-group span { font-size: .84rem; color: var(--mute) }
 .summary-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(11em, 1fr)); gap: .95em; margin-top: 1.25em }
 .summary-strip.compact { margin-top: 1.15em }
-.stat-box { background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 1em 1.2em; display: flex; flex-direction: column; gap: .32em }
+.stat-box { min-width: 0; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 1em 1.15em; display: flex; flex-direction: column; gap: .32em }
 .challenge-hero .stat-box { background: #121821 }
 .stat-box span { font-size: .85rem; color: var(--mute) }
 .stat-box b { font-size: 1.38rem; letter-spacing: -.03em }
-.stat-box b.splits { font-size: 1.04rem; letter-spacing: -.02em; white-space: nowrap }
+.stat-box b.splits { font-size: clamp(.76rem, .9vw, .98rem); letter-spacing: -.03em; white-space: nowrap }
 .stat-box small { font-size: .85rem; color: var(--mute) }
 .table-card { overflow: hidden }
 .table-wrap { width: 100%; overflow-x: auto }
@@ -63,9 +63,38 @@
 .trace-plot.tall { height: 340px }
 .trace-plot > .curve { flex: 1; padding: 0; font-size: .88rem }
 .trace-plot .chart-keys { padding: 0 0 .5em }
-.lap-grid { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(260px, 1fr); gap: 1.25em }
-.lap-path-box { height: 340px; display: flex; align-items: center; justify-content: center; background: #101721; border: 1px solid #283343; border-radius: 6px; padding: .8em }
-.lap-svg { width: 100%; height: 100%; max-height: 320px }
+.lap-grid { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(290px, 1fr); gap: 1.25em; align-items: stretch }
+.lap-path-box { flex: 1; min-height: 290px; display: flex; align-items: center; justify-content: center; background: #101721; border: 1px solid #283343; border-radius: 6px; padding: .8em }
+.lap-svg { width: 100%; height: 100%; max-height: 350px }
+.peer-select { min-width: 15.5em; max-width: 24em; font-family: var(--mono); font-size: .88rem }
+.heatmap-card { display: flex; flex-direction: column }
+.heatmap-shell { flex: 1; display: flex; flex-direction: column; gap: .75em; min-height: 0 }
+.heatmap-top { margin-bottom: 0 }
+.compact-controls button { min-height: 2.0em; padding: .24em .62em; font-size: .82rem }
+.heatmap-foot { min-height: 1.6em; display: flex; align-items: center; justify-content: center; font-size: .85rem }
+.heat-legend { display: inline-flex; align-items: center; gap: .85em; flex-wrap: wrap; color: var(--mute); font-size: .84rem }
+.heat-legend>span { display: inline-flex; align-items: center; gap: .38em }
+.heat-legend i { width: .78em; height: .78em; border-radius: 50%; display: inline-block }
+.speed-grad { width: 8.5em; height: .48em; border-radius: 3px; background: linear-gradient(90deg, #3b82f6, #22d3ee, #45df93, #f6be58, #ff5c68) }
+.cursor-readout { display: inline-flex; align-items: center; gap: .75em; font-family: var(--mono); font-size: .86rem; background: #101721; border: 1px solid #2c3a4d; padding: .25em .75em; border-radius: 5px }
+.compare-wrap { display: flex; flex-direction: column; gap: .65em }
+.compare-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); gap: .75em; background: #101721; border: 1px solid #273242; border-radius: 6px; padding: .75em 1em }
+.compare-summary>div { display: flex; flex-direction: column; gap: .25em; min-width: 0 }
+.compare-summary>div>span { font-size: .8rem; color: var(--mute) }
+.compare-summary>div>b { font-size: .92rem; line-height: 1.45 }
+.compare-summary .splits { display: flex; gap: .3em .75em; flex-wrap: wrap }
+.compare-subhead { display: flex; justify-content: space-between; align-items: center; gap: .8em; flex-wrap: wrap; font-size: .84rem; color: var(--mute); margin-top: .15em }
+.compare-legend { display: inline-flex; align-items: center; gap: .9em; flex-wrap: wrap }
+.compare-legend>span { display: inline-flex; align-items: center; gap: .38em }
+.compare-legend i { width: .9em; height: .2em; border-radius: 2px; display: inline-block }
+.delta-plot { position: relative; height: 126px; width: 100%; overflow: hidden }
+.aligned-plot { position: relative; height: 245px; width: 100%; overflow: hidden }
+.delta-plot .uplot, .aligned-plot .uplot { position: absolute; inset: 0 }
+.prog-card { overflow: hidden }
+.prog-sub { font-size: .84rem; font-weight: 400; margin-left: .4em }
+.prog-readout { display: flex; align-items: center; gap: .75em; flex-wrap: wrap; font-size: .88rem }
+.prog-svg-wrap { width: 100%; background: #101721; border: 1px solid #273242; border-radius: 6px; padding: .4em .5em; overflow: hidden }
+.prog-svg { width: 100%; height: 192px; display: block }
 .controls button[aria-pressed=true] { border-color: #47719c; color: #adcff9; background: #233851 }
 .challenge-hero .hero-row { display: flex; justify-content: space-between; align-items: center; gap: 1em; flex-wrap: wrap; margin-bottom: .9em }
 .hero-badges { display: flex; align-items: center; gap: .5em; flex-wrap: wrap }

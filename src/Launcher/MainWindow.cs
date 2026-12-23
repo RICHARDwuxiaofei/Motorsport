@@ -285,12 +285,12 @@ internal sealed class MainWindow : Window
 
         // 3) Quick Navigation & OBS Card
         var navBody = new StackPanel();
-        navBody.Children.Add(Palette.SectionTitle("工作站快捷入口与直播叠层"));
+        navBody.Children.Add(Palette.SectionTitle("工作站快捷入口与直播叠层", "原生屏记住副屏位置/全屏/单位 · 历史页含单圈对比与热力图"));
 
         var navGrid = new UniformGrid { Columns = 4 };
-        AddQuickButton(navGrid, "驾驶主屏", "/dashboard", true);
+        AddQuickAction(navGrid, "原生驾驶屏", OpenNativeDashboard, true, "打开纯原生 WPF 副屏驾驶工作站（记住显示器坐标、全屏、刷新率与 KM/H·MPH，可绑核显零独显占用）");
+        AddQuickButton(navGrid, "历史与对比", "/history", false, "查看历史场次、圈速趋势图、单圈参考对比 Δt 曲线与赛道热力图");
         AddQuickButton(navGrid, "千圈挑战", "/challenge", false);
-        AddQuickButton(navGrid, "历史与单圈", "/history", false);
         AddQuickButton(navGrid, "诊断面板", "/debug", false);
         AddQuickButton(navGrid, "驾驶布局编辑", "/editor", false);
         AddQuickButton(navGrid, "叠层布局编辑", "/overlay/editor", false);
@@ -627,21 +627,25 @@ internal sealed class MainWindow : Window
         return card;
     }
 
-    private void AddQuickButton(UniformGrid grid, string label, string route, bool isPrimary)
+    private void AddQuickButton(UniformGrid grid, string label, string route, bool isPrimary, string? tooltip = null)
+        => AddQuickAction(grid, label, () => OpenRoute(route), isPrimary, tooltip);
+
+    private void AddQuickAction(UniformGrid grid, string label, Action action, bool isPrimary, string? tooltip = null)
     {
         var btn = new Button
         {
             Content = label,
             Margin = new Thickness(3),
             Padding = new Thickness(6, 8, 6, 8),
-            FontSize = 12
+            FontSize = 12,
+            ToolTip = tooltip
         };
         if (isPrimary)
         {
             btn.BorderBrush = Palette.BlueLine;
             btn.Background = Palette.BlueTint;
         }
-        btn.Click += (_, _) => OpenRoute(route);
+        btn.Click += (_, _) => action();
         quickRouteButtons.Add(btn);
         grid.Children.Add(btn);
     }
@@ -835,7 +839,7 @@ internal sealed class MainWindow : Window
     private void SavePrefsSilent()
     {
         if (preview) return;
-        prefs = new LauncherPrefs
+        prefs = prefs with
         {
             LastMode = selectedMode.ToString(),
             LastReplayPath = string.IsNullOrWhiteSpace(replayPathBox.Text) ? null : replayPathBox.Text.Trim(),
@@ -844,6 +848,13 @@ internal sealed class MainWindow : Window
             StandaloneAppWindow = appWindowCheck.IsChecked == true,
             KeepRunningOnClose = keepRunningCheck.IsChecked == true
         };
+        try { ConfigStore.SavePrefs(root, prefs); } catch { }
+    }
+
+    private void UpdatePrefs(Func<LauncherPrefs, LauncherPrefs> transform)
+    {
+        if (preview) return;
+        prefs = transform(prefs);
         try { ConfigStore.SavePrefs(root, prefs); } catch { }
     }
 
@@ -1193,7 +1204,7 @@ internal sealed class MainWindow : Window
         {
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
-        });
+        }, prefs, UpdatePrefs);
         nativeDashboard.Closed += (_, _) => nativeDashboard = null;
         nativeDashboard.Show();
         AppendLog($"已打开原生 WPF 驾驶工作站（ws://127.0.0.1:{port}/ws/driver，零浏览器套壳）");

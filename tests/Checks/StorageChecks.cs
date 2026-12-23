@@ -97,6 +97,19 @@ internal static class StorageChecks
             Is(!again.Laps(badId)[0].Credited, "cut lap excluded under ValidOnly");
             Equal(130, again.Read(badId, Kunos.Decode).Sum(g => g.Length));
 
+            // Verify peer-lap lookup (same reference_key, valid PB first, self excluded) and progression series
+            var badLap = again.Laps(badId)[0];
+            var badRun = again.Session(badId);
+            var peers = again.PeerLaps(badLap, badRun);
+            Equal(2, peers.Count);
+            Is(peers.All(p => p.Id != badLap.Id), "self excluded from peers");
+            Equal(Verdict.Valid, peers[0].Verdict);
+            Equal(12000, peers[0].TimeMs);
+            var prog = again.Progression(game: "ACEVO", car: info.Car, track: info.Track);
+            Equal(3, prog.Count);
+            Is(prog[0].EndMs <= prog[1].EndMs && prog[1].EndMs <= prog[2].EndMs, "progression sorted chronologically");
+            Equal(0, again.Progression(car: "unrelated").Count);
+
             var switched = again.SetChallenge("rule-completed");
             Equal(ChallengeRule.Completed, switched.Rule);
             Equal(1, switched.Count);

@@ -74,6 +74,22 @@ internal static class LauncherChecks
             File.WriteAllText(prefsPath, """{"lastMode":"Practice","autoOpenDashboard":true}""");
             var prefs = ConfigStore.LoadPrefs(root);
             Is(prefs.PreferNativeDashboard, "default prefers zero-browser native dashboard");
+            Is(!prefs.DashboardFullscreen && !prefs.DashboardHighFps && !prefs.DashboardImperial, "new dashboard prefs default false");
+
+            // Secondary monitor geometry persistence and unplugged-display safety
+            var onSecond = ConfigStore.ClampWindowRect(1940, 40, 1480, 860, 0, 0, 3840, 1080);
+            Is(onSecond is { Left: 1940, Top: 40, Width: 1480, Height: 860 }, "valid secondary monitor bounds preserved");
+            var clampedEdge = ConfigStore.ClampWindowRect(3100, 350, 1480, 860, 0, 0, 3840, 1080);
+            Is(clampedEdge is { Left: 2360, Top: 220, Width: 1480, Height: 860 }, "partially off-edge window clamped cleanly");
+            var unplugged = ConfigStore.ClampWindowRect(1940, 40, 1480, 860, 0, 0, 1920, 1080);
+            Is(unplugged == null, "unplugged monitor falls back to primary CenterScreen");
+            var tooSmall = ConfigStore.ClampWindowRect(50, 50, 500, 400, 0, 0, 1920, 1080);
+            Is(tooSmall is { Width: 1120, Height: 680 }, "minimum dashboard dimensions enforced");
+
+            var savedPrefs = prefs with { DashboardLeft = 1940, DashboardTop = 40, DashboardWidth = 1480, DashboardHeight = 860, DashboardFullscreen = true, DashboardHighFps = true, DashboardImperial = true };
+            ConfigStore.SavePrefs(root, savedPrefs);
+            var reloadedPrefs = ConfigStore.LoadPrefs(root);
+            Equal(savedPrefs, reloadedPrefs);
 
             using var client = new TelemetryClient(5279);
             void Feed(string json)

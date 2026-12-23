@@ -17,9 +17,13 @@ internal sealed class NativeDashboardWindow : Window
     private readonly TelemetryClient client;
     private readonly DispatcherTimer renderTimer;
     private readonly Action? onReturnLauncher;
+    private readonly Action<Func<LauncherPrefs, LauncherPrefs>>? savePrefs;
+    private readonly bool restoreFullscreen;
     private long lastRenderedRev = -1;
     private bool highRefresh;
+    private bool imperial;
     private bool isFullscreen;
+    private Rect normalBounds;
     private WindowStyle savedStyle;
     private WindowState savedState;
     private ResizeMode savedResize;
@@ -33,11 +37,13 @@ internal sealed class NativeDashboardWindow : Window
     private readonly Ellipse phaseDot;
     private readonly TextBlock phaseText;
     private readonly Border recBadge;
+    private readonly Button unitBtn;
     private readonly Button fpsBtn;
 
     // Speed / Gear / RPM LEDs
     private readonly Border[] rpmLeds = new Border[24];
     private readonly TextBlock speedDigits;
+    private readonly TextBlock speedUnitText;
     private readonly TextBlock gearDigits;
     private readonly TextBlock rpmDigits;
 
@@ -87,14 +93,19 @@ internal sealed class NativeDashboardWindow : Window
     // Track map & curve
     private readonly TextBlock mapStatusText;
     private readonly TrackMapCanvas trackMap;
+    private readonly TextBlock speedLegendText;
     private readonly TelemetryCurveCanvas curveCanvas;
 
     // Footer diagnostics
     private readonly TextBlock footerText;
 
-    public NativeDashboardWindow(int port, Action? returnToLauncher = null)
+    public NativeDashboardWindow(int port, Action? returnToLauncher = null, LauncherPrefs? initialPrefs = null, Action<Func<LauncherPrefs, LauncherPrefs>>? updatePrefs = null)
     {
         onReturnLauncher = returnToLauncher;
+        savePrefs = updatePrefs;
+        highRefresh = initialPrefs?.DashboardHighFps ?? false;
+        imperial = initialPrefs?.DashboardImperial ?? false;
+        restoreFullscreen = initialPrefs?.DashboardFullscreen ?? false;
         client = new TelemetryClient(port);
 
         Title = "Nagi Motorsport · 原生驾驶工作站";
@@ -102,7 +113,26 @@ internal sealed class NativeDashboardWindow : Window
         Height = 860;
         MinWidth = 1120;
         MinHeight = 680;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        var restored = initialPrefs == null ? null : ConfigStore.ClampWindowRect(
+            initialPrefs.DashboardLeft, initialPrefs.DashboardTop,
+            initialPrefs.DashboardWidth, initialPrefs.DashboardHeight,
+            SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
+            SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight,
+            MinWidth, MinHeight);
+        if (restored is { } r)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = r.Left;
+            Top = r.Top;
+            Width = r.Width;
+            Height = r.Height;
+            normalBounds = new Rect(r.Left, r.Top, r.Width, r.Height);
+        }
+        else
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            normalBounds = Rect.Empty;
+        }
         Background = Palette.Bg;
         Foreground = Palette.Ink;
         FontFamily = Palette.Sans;
@@ -162,7 +192,11 @@ internal sealed class NativeDashboardWindow : Window
         recBadge.Visibility = Visibility.Collapsed;
         rightHead.Children.Add(recBadge);
 
-        fpsBtn = new Button { Content = "30 FPS", Padding = new Thickness(9, 4, 9, 4), FontSize = 11.5, Margin = new Thickness(8, 0, 6, 0), ToolTip = "切换界面刷新率（30 FPS 更省核显与 CPU）" };
+        unitBtn = new Button { Content = imperial ? "MPH" : "KM/H", Padding = new Thickness(9, 4, 9, 4), FontSize = 11.5, Margin = new Thickness(8, 0, 6, 0), ToolTip = "切换公制 KM/H 与英制 MPH（自动记住）" };
+        unitBtn.Click += (_, _) => ToggleUnit();
+        rightHead.Children.Add(unitBtn);
+
+        fpsBtn = new Button { Content = highRefresh ? "60 FPS" : "30 FPS", Padding = new Thickness(9, 4, 9, 4), FontSize = 11.5, Margin = new Thickness(0, 0, 6, 0), ToolTip = "切换界面刷新率（30 FPS 更省核显与 CPU，自动记住）" };
         fpsBtn.Click += (_, _) => ToggleFps();
         rightHead.Children.Add(fpsBtn);
 
@@ -211,8 +245,9 @@ internal sealed class NativeDashboardWindow : Window
 
         var spdCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         speedDigits = new TextBlock { Text = "N/A", FontFamily = Palette.Mono, FontSize = 62, FontWeight = FontWeights.Bold, Foreground = Brushes.White, LineHeight = 64 };
+        speedUnitText = new TextBlock { Text = imperial ? "MPH · SPEED" : "KM/H · SPEED", FontFamily = Palette.Mono, FontSize = 11.5, Foreground = Palette.Mute, Margin = new Thickness(2, 2, 0, 0) };
         spdCol.Children.Add(speedDigits);
-        spdCol.Children.Add(new TextBlock { Text = "KM/H · SPEED", FontFamily = Palette.Mono, FontSize = 11.5, Foreground = Palette.Mute, Margin = new Thickness(2, 2, 0, 0) });
+        spdCol.Children.Add(speedUnitText);
         sgMid.Children.Add(spdCol);
 
         gearDigits = new TextBlock
@@ -499,7 +534,7 @@ internal sealed class NativeDashboardWindow : Window
         var legend = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         AddLegend(legend, "油门", Palette.Green);
         AddLegend(legend, "刹车", Palette.Red);
-        AddLegend(legend, "车速 km/h", Palette.Blue);
+        speedLegendText = AddLegend(legend, imperial ? "车速 mph" : "车速 km/h", Palette.Blue);
         AddLegend(legend, "转向", Palette.Amber);
         Grid.SetColumn(legend, 1);
         cHead.Children.Add(legend);
@@ -539,13 +574,19 @@ internal sealed class NativeDashboardWindow : Window
             else if (e.Key == Key.Escape && isFullscreen) ToggleFullscreen();
         };
 
-        renderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
+        renderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(highRefresh ? 16 : 33) };
         renderTimer.Tick += (_, _) => RenderLatest();
+        LocationChanged += (_, _) => RecordNormalBounds();
+        SizeChanged += (_, _) => RecordNormalBounds();
         Loaded += (_, _) =>
         {
+            RecordNormalBounds();
+            if (restoreFullscreen && !isFullscreen)
+                ToggleFullscreen(persist: false);
             client.Start();
             renderTimer.Start();
         };
+        Closing += (_, _) => PersistState();
         Closed += (_, _) =>
         {
             renderTimer.Stop();
@@ -553,17 +594,60 @@ internal sealed class NativeDashboardWindow : Window
         };
     }
 
+    private void RecordNormalBounds()
+    {
+        if (!IsLoaded || isFullscreen || WindowState != WindowState.Normal) return;
+        if (double.IsFinite(Left) && double.IsFinite(Top) && ActualWidth >= MinWidth && ActualHeight >= MinHeight)
+            normalBounds = new Rect(Left, Top, ActualWidth, ActualHeight);
+    }
+
+    private void PersistState()
+    {
+        if (savePrefs == null) return;
+        Rect bounds = !isFullscreen && WindowState == WindowState.Normal && ActualWidth >= MinWidth && ActualHeight >= MinHeight
+            ? new Rect(Left, Top, ActualWidth, ActualHeight)
+            : !normalBounds.IsEmpty ? normalBounds
+            : RestoreBounds;
+        bool validBounds = !bounds.IsEmpty && double.IsFinite(bounds.Left) && double.IsFinite(bounds.Top) &&
+            bounds.Width >= MinWidth && bounds.Height >= MinHeight;
+        savePrefs(p => p with
+        {
+            DashboardLeft = validBounds ? Math.Round(bounds.Left) : p.DashboardLeft,
+            DashboardTop = validBounds ? Math.Round(bounds.Top) : p.DashboardTop,
+            DashboardWidth = validBounds ? Math.Round(bounds.Width) : p.DashboardWidth,
+            DashboardHeight = validBounds ? Math.Round(bounds.Height) : p.DashboardHeight,
+            DashboardFullscreen = isFullscreen,
+            DashboardHighFps = highRefresh,
+            DashboardImperial = imperial
+        });
+    }
+
+    private void ToggleUnit()
+    {
+        imperial = !imperial;
+        unitBtn.Content = imperial ? "MPH" : "KM/H";
+        speedUnitText.Text = imperial ? "MPH · SPEED" : "KM/H · SPEED";
+        speedLegendText.Text = imperial ? "车速 mph" : "车速 km/h";
+        PersistState();
+        lastRenderedRev = -1;
+        RenderLatest();
+    }
+
     private void ToggleFps()
     {
         highRefresh = !highRefresh;
         renderTimer.Interval = TimeSpan.FromMilliseconds(highRefresh ? 16 : 33);
         fpsBtn.Content = highRefresh ? "60 FPS" : "30 FPS";
+        PersistState();
     }
 
-    private void ToggleFullscreen()
+    private void ToggleFullscreen(bool persist = true)
     {
         if (!isFullscreen)
         {
+            RecordNormalBounds();
+            if (normalBounds.IsEmpty && !RestoreBounds.IsEmpty)
+                normalBounds = RestoreBounds;
             savedStyle = WindowStyle;
             savedState = WindowState;
             savedResize = ResizeMode;
@@ -579,6 +663,7 @@ internal sealed class NativeDashboardWindow : Window
             WindowState = savedState;
             isFullscreen = false;
         }
+        if (persist) PersistState();
     }
 
     private void RenderLatest()
@@ -650,7 +735,7 @@ internal sealed class NativeDashboardWindow : Window
             recBadge.Visibility = s.Connected && s.Recording ? Visibility.Visible : Visibility.Collapsed;
 
             // Speed / Gear / LED RPM
-            speedDigits.Text = s.Speed is { } v && double.IsFinite(v) ? Math.Round(v).ToString(CultureInfo.InvariantCulture) : "N/A";
+            speedDigits.Text = s.Speed is { } v && double.IsFinite(v) ? Math.Round(imperial ? v * 0.62137119 : v).ToString(CultureInfo.InvariantCulture) : "N/A";
             gearDigits.Text = s.Gear switch { null => "—", -1 => "R", 0 => "N", { } g => g.ToString(CultureInfo.InvariantCulture) };
             rpmDigits.Text = $"RPM {(s.Rpm is { } r ? Math.Round(r).ToString(CultureInfo.InvariantCulture) : "N/A")}  /  MAX {(s.MaxRpm is { } m ? Math.Round(m).ToString(CultureInfo.InvariantCulture) : "N/A")}";
 
@@ -722,7 +807,8 @@ internal sealed class NativeDashboardWindow : Window
                 "Waiting" => "挑战待命",
                 _ => "已开启"
             };
-            challengeSubText.Text = $"{entryText} · 正式 {s.ChallengeCount} · 完整 {s.ChallengeCompleted} · 总里程 {s.TotalDistanceM / 1000.0:0.1} km";
+            string distText = imperial ? $"{s.TotalDistanceM / 1609.344:0.1} mi" : $"{s.TotalDistanceM / 1000.0:0.1} km";
+            challengeSubText.Text = $"{entryText} · 正式 {s.ChallengeCount} · 完整 {s.ChallengeCompleted} · 总里程 {distText}";
 
             // Inputs & Aids
             SetBar(throttleFill, throttlePct, s.Throttle);
@@ -783,7 +869,7 @@ internal sealed class NativeDashboardWindow : Window
             // Map & Curve
             mapStatusText.Text = s.RoutePoints.Length < 3 ? "等待首圈轨迹" : s.RouteComplete ? $"完整赛道 ({s.RoutePoints.Length} 点)" : $"实时绘制中 ({s.RoutePoints.Length} 点)";
             trackMap.Update(s.RoutePoints, s.RouteComplete, s.RouteOpen, s.PosX, s.PosZ);
-            curveCanvas.Update(s.Trace, s.LastTraceSec);
+            curveCanvas.Update(s.Trace, s.LastTraceSec, imperial);
 
             // Footer
             string hz = s.PollHz is { } ph ? $"{ph:0.0}/{s.UniqueHz ?? ph:0.0} Hz" : "N/A";
@@ -916,10 +1002,12 @@ internal sealed class NativeDashboardWindow : Window
         return (fill, pct);
     }
 
-    private static void AddLegend(StackPanel parent, string label, Brush color)
+    private static TextBlock AddLegend(StackPanel parent, string label, Brush color)
     {
         parent.Children.Add(new Border { Width = 10, Height = 3, Background = color, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 4, 0), CornerRadius = new CornerRadius(1) });
-        parent.Children.Add(new TextBlock { Text = label, FontSize = 11, Foreground = Palette.Mute, VerticalAlignment = VerticalAlignment.Center });
+        var tb = new TextBlock { Text = label, FontSize = 11, Foreground = Palette.Mute, VerticalAlignment = VerticalAlignment.Center };
+        parent.Children.Add(tb);
+        return tb;
     }
 
     public void CaptureWindowPng(string outputPath)

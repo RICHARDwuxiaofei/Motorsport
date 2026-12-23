@@ -35,6 +35,13 @@ internal sealed record LauncherPrefs
     public bool PreferNativeDashboard { get; init; } = true;
     public bool StandaloneAppWindow { get; init; } = true;
     public bool KeepRunningOnClose { get; init; } = true;
+    public double? DashboardLeft { get; init; }
+    public double? DashboardTop { get; init; }
+    public double? DashboardWidth { get; init; }
+    public double? DashboardHeight { get; init; }
+    public bool DashboardFullscreen { get; init; }
+    public bool DashboardHighFps { get; init; }
+    public bool DashboardImperial { get; init; }
 }
 
 internal sealed record TrackedServer(
@@ -111,6 +118,35 @@ internal static class ConfigStore
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(prefs, Json) + Environment.NewLine);
         File.Move(tmp, path, true);
+    }
+
+    public static (double Left, double Top, double Width, double Height)? ClampWindowRect(
+        double? left, double? top, double? width, double? height,
+        double vLeft, double vTop, double vWidth, double vHeight,
+        double minWidth = 1120, double minHeight = 680)
+    {
+        if (left is not { } l || top is not { } t || width is not { } w0 || height is not { } h0)
+            return null;
+        if (!double.IsFinite(l) || !double.IsFinite(t) || !double.IsFinite(w0) || !double.IsFinite(h0) ||
+            !double.IsFinite(vLeft) || !double.IsFinite(vTop) || !double.IsFinite(vWidth) || !double.IsFinite(vHeight) ||
+            vWidth <= 0 || vHeight <= 0)
+            return null;
+
+        double maxW = Math.Max(minWidth, vWidth);
+        double maxH = Math.Max(minHeight, vHeight);
+        double w = Math.Clamp(w0, minWidth, maxW);
+        double h = Math.Clamp(h0, minHeight, maxH);
+
+        double vRight = vLeft + vWidth;
+        double vBottom = vTop + vHeight;
+        double overlapW = Math.Min(l + w, vRight) - Math.Max(l, vLeft);
+        double overlapH = Math.Min(t + h, vBottom) - Math.Max(t, vTop);
+        if (overlapW < 120 || overlapH < 80)
+            return null;
+
+        double cl = Math.Clamp(l, vLeft, Math.Max(vLeft, vRight - w));
+        double ct = Math.Clamp(t, vTop, Math.Max(vTop, vBottom - h));
+        return (cl, ct, w, h);
     }
 
     public static TrackedServer? ReadTrackedServer(string root)

@@ -4,13 +4,15 @@ import {
   RefreshCw, RotateCcw, ShieldCheck, Timer, Wrench
 } from 'lucide-react'
 import { Curve } from './Curve'
+import { LapComparePlot, LapHeatmapPath, ProgressionChart } from './Compare'
+import type { HoverTelemetry } from './Compare'
 import { delta, displayMode, duration, game, na, num, pad, pct, present, reason, split, stamp, time, tone, track, verdict } from './format'
 import { tile } from './layouts'
 import { api, link, useData } from './stream'
-import type { Event, Lap, Run, Trace, TraceRow } from './types'
+import type { Event, Lap, LapPeer, ProgressionPoint, Run, Trace, TraceRow } from './types'
 
 type SessionResponse = { run: Run; laps: Lap[]; events: Event[]; chunks: number }
-type LapResponse = { lap: Lap; run: Run | null }
+type LapResponse = { lap: Lap; run: Run | null; peers?: LapPeer[] }
 type Inspection = { frames: number; chunks: number; rebuilt: number }
 
 const verdictClass: Record<Lap['verdict'], string> = {
@@ -34,7 +36,9 @@ export function History() {
     const s = p.toString()
     return s ? 'history?' + s : 'history'
   }, [date, gameFilter, carFilter, trackFilter])
+  const progQuery = useMemo(() => query.replace(/^history/, 'history/progression'), [query])
   const filtered = useData<Run[]>(query, rev)
+  const progression = useData<ProgressionPoint[]>(progQuery, rev)
   const all = catalog.data ?? []
   const runs = filtered.data ?? []
   const games = useMemo(() => [...new Set(all.map(r => r.info.game).filter(Boolean))].sort(), [all])
@@ -82,6 +86,8 @@ export function History() {
       <div className="stat-box"><span>累计里程</span><b>{num(totals.distance / 1000, 1, ' km')}</b></div>
       <div className="stat-box"><span>驾驶时长</span><b>{duration(totals.drive)}</b></div>
     </div>
+
+    <ProgressionChart points={progression.data ?? []} title="圈速进步趋势" subtitle={hasFilter ? '按当前筛选' : '最近完整计时圈'}/>
 
     <section className="card table-card">
       <h2><HistoryIcon/>会话列表</h2>
@@ -162,6 +168,12 @@ export function SessionDetail({ id }: { id: string }) {
 
   const { run, laps, events, chunks } = detail.data
   const closed = run.endMs != null && run.frames > 0
+  const sessionProg: ProgressionPoint[] = laps
+    .filter(l => l.timeMs != null && l.timeMs > 0 && (l.verdict === 'Valid' || l.verdict === 'Invalid'))
+    .map(l => ({
+      id: l.id, runId: l.runId, number: l.number, endMs: l.endMs, timeMs: l.timeMs!,
+      verdict: l.verdict, game: run.info.game, car: run.info.car, track: run.info.track, layout: run.info.layout
+    }))
   return <main className="page">
     <a className="back-link" href="/history"><ArrowLeft/>返回历史记录</a>
     <div className="page-heading">
@@ -198,6 +210,8 @@ export function SessionDetail({ id }: { id: string }) {
       <div className="trace-plot"><Curve history={trace.data?.points ?? []}/></div>
     </section>
 
+    <ProgressionChart points={sessionProg} title="本场圈速节奏" subtitle="点击任意圈进入遥测对比"/>
+
     <section className="card table-card">
       <h2><Flag/>单圈成绩（含有效圈与无效圈）</h2>
       {laps.length === 0 ? <div className="empty-box muted">此会话尚未记录完整单圈。</div>
@@ -230,30 +244,14 @@ export function SessionDetail({ id }: { id: string }) {
   </main>
 }
 
-function LapPath({ points }: { points: TraceRow[] }) {
-  const coords = useMemo(() => points
-    .filter(p => present(p[6]) && present(p[7]))
-    .map(p => [p[6] as number, p[7] as number] as const), [points])
-  if (coords.length < 3) return <div className="empty-box muted">本圈未记录世界坐标轨迹</div>
-  const xs = coords.map(c => c[0]), zs = coords.map(c => c[1])
-  const x0 = Math.min(...xs), z0 = Math.min(...zs)
-  const w = Math.max(5, Math.max(...xs) - x0), h = Math.max(5, Math.max(...zs) - z0)
-  const scale = 320 / Math.max(w, h)
-  const mapped = coords.map(([x, z]) => [(x - x0) * scale + 20, (z - z0) * scale + 20] as const)
-  const d = 'M' + mapped.map(([x, y]) => x.toFixed(1) + ',' + y.toFixed(1)).join('L')
-  const [sx, sy] = mapped[0]
-  return <svg className="lap-svg" viewBox={`0 0 ${(w * scale + 40).toFixed(0)} ${(h * scale + 40).toFixed(0)}`} role="img" aria-label="单圈行驶轨迹">
-    <path d={d} fill="none" stroke="#101721" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round"/>
-    <path d={d} fill="none" stroke="#64b5ff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
-    <circle cx={sx} cy={sy} r="6" fill="#ff525d" stroke="#fff" strokeWidth="2"/>
-  </svg>
-}
-
 export function LapDetail({ id }: { id: string }) {
   const detail = useData<LapResponse>('laps/' + encodeURIComponent(id))
   const trace = useData<Trace>('laps/' + encodeURIComponent(id) + '/trace')
   const [imperial, setImperial] = useState(false)
   const [channels, setChannels] = useState<('throttle' | 'brake' | 'speed' | 'steer')[]>(['throttle', 'brake', 'speed', 'steer'])
+  const [refId, setRefId] = useState<string>('')
+  const [hover, setHover] = useState<HoverTelemetry | undefined>()
+  const refTrace = useData<Trace>(refId ? 'laps/' + encodeURIComponent(refId) + '/trace' : '')
   const chartTile = useMemo(() => ({
     ...tile('curve', 0, 0, 24, 6), unit: imperial ? 'imperial' as const : 'metric' as const, fields: channels
   }), [imperial, channels])
@@ -264,10 +262,25 @@ export function LapDetail({ id }: { id: string }) {
   </main>
   if (!detail.data) return <main className="page"><div className="empty-box muted">正在加载单圈遥测…</div></main>
 
-  const { lap, run } = detail.data
+  const { lap, run, peers = [] } = detail.data
   const toggle = (k: 'throttle' | 'brake' | 'speed' | 'steer') => setChannels(prev =>
     prev.includes(k) ? (prev.length > 1 ? prev.filter(x => x !== k) : prev) : [...prev, k])
   const peakSpeed = trace.data?.points.reduce((m, p) => present(p[1]) && p[1] > m ? p[1] : m, -1) ?? -1
+  const selectedPeer = peers.find(p => p.id === refId)
+
+  const handleSingleHover = (row: TraceRow | undefined) => {
+    if (!row) { setHover(undefined); return }
+    setHover({
+      progress: present(row[5]) ? row[5] : null,
+      timeSec: row[0],
+      speed: present(row[1]) ? row[1] : null,
+      throttle: present(row[2]) ? row[2] : null,
+      brake: present(row[3]) ? row[3] : null,
+      steer: present(row[4]) ? row[4] : null,
+      x: present(row[6]) ? row[6] : null,
+      z: present(row[7]) ? row[7] : null
+    })
+  }
 
   return <main className="page">
     <div className="breadcrumbs">
@@ -281,6 +294,13 @@ export function LapDetail({ id }: { id: string }) {
         <span className="subline">{run ? `${track(run.info)} · ${run.info.car ?? na}` : na} · {reason[lap.reason] ?? lap.reason}</span>
       </div>
       <div className="controls">
+        {peers.length > 0 && <select className="peer-select" aria-label="对比参考圈" value={refId}
+          onChange={e => { setRefId(e.target.value); setHover(undefined) }}>
+          <option value="">单圈视图（不对比）</option>
+          {peers.map(p => <option key={p.id} value={p.id}>
+            {p.isBest ? '★ PB ' : p.sameSession ? '本场 ' : ''}{time(p.timeMs)} · LAP {pad(p.number)} ({verdict[p.verdict]})
+          </option>)}
+        </select>}
         {(['throttle', 'brake', 'speed', 'steer'] as const).map(k =>
           <button key={k} aria-pressed={channels.includes(k)} onClick={() => toggle(k)}>
             {{ throttle: '油门', brake: '刹车', speed: '速度', steer: '转向' }[k]}</button>)}
@@ -290,7 +310,9 @@ export function LapDetail({ id }: { id: string }) {
 
     <div className="summary-strip">
       <div className="stat-box"><span>单圈时间</span><b>{time(lap.timeMs)}</b></div>
-      <div className="stat-box"><span>Δ vs 最佳</span><b className={tone(lap.deltaMs)}>{delta(lap.deltaMs)}</b></div>
+      <div className="stat-box"><span>{selectedPeer ? 'Δ vs 参考圈' : 'Δ vs 最佳'}</span>
+        <b className={tone(selectedPeer && lap.timeMs != null ? lap.timeMs - selectedPeer.timeMs : lap.deltaMs)}>
+          {delta(selectedPeer && lap.timeMs != null ? lap.timeMs - selectedPeer.timeMs : lap.deltaMs)}</b></div>
       <div className="stat-box"><span>S1 / S2 / S3</span><b className="splits">{lap.sectors.map(split).join(' · ')}</b></div>
       <div className="stat-box"><span>最高速度</span><b>{peakSpeed >= 0 ? num(peakSpeed * (imperial ? .621371 : 1), 1, imperial ? ' mph' : ' km/h') : na}</b></div>
       <div className="stat-box"><span>正式挑战</span><b>{lap.credited ? '已计入' : '未计入'}</b></div>
@@ -300,14 +322,18 @@ export function LapDetail({ id }: { id: string }) {
     <div className="lap-grid">
       <section className="card trace-card">
         <div className="card-top">
-          <h2><Timer/>单圈遥测曲线</h2>
+          <h2><Timer/>{selectedPeer ? `双圈距离对比（vs ${time(selectedPeer.timeMs)} · LAP ${pad(selectedPeer.number)}）` : '单圈遥测曲线'}</h2>
           <span className="muted">{trace.data ? `${trace.data.points.length} 点 · 总帧 ${trace.data.frames}` : '加载中…'}</span>
         </div>
-        <div className="trace-plot tall"><Curve t={chartTile} history={trace.data?.points ?? []}/></div>
+        {refId
+          ? (!trace.data || !refTrace.data
+              ? <div className="empty-box muted">正在加载参考圈遥测数据…</div>
+              : <LapComparePlot target={trace.data.points} reference={refTrace.data.points}
+                  channels={channels} imperial={imperial} onHover={setHover}/>)
+          : <div className="trace-plot tall"><Curve t={chartTile} history={trace.data?.points ?? []} onHover={handleSingleHover}/></div>}
       </section>
-      <section className="card">
-        <h2>行驶轨迹</h2>
-        <div className="lap-path-box"><LapPath points={trace.data?.points ?? []}/></div>
+      <section className="card heatmap-card">
+        <LapHeatmapPath points={trace.data?.points ?? []} hover={hover} imperial={imperial}/>
       </section>
     </div>
   </main>

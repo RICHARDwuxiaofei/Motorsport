@@ -166,6 +166,7 @@ export function useData<T>(path: string, revision: string | number = 0) {
   const [result, setResult] = useState<{ path: string; data?: T; error?: string }>({ path })
   const [attempt, retry] = useState(0)
   useEffect(() => {
+    if (!path) { setResult({ path }); return }
     const ctl = new AbortController()
     api<T>(path, 'GET', undefined, ctl.signal).then(data => {
       if (!ctl.signal.aborted) setResult({ path, data })

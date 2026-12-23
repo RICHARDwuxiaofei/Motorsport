@@ -57,6 +57,59 @@ public sealed partial class Journal
               ORDER BY start_ms DESC
             """, date, game, car, track);
 
+    public List<LapPeer> PeerLaps(Lap lap, Run? run)
+    {
+        if (run == null) return [];
+        using var db = Open();
+        using var cmd = Command(db, null, """
+            SELECT l.id, l.session_id, l.number, l.end_ms, l.ms, l.verdict
+            FROM laps l JOIN sessions s ON s.id = l.session_id
+            WHERE s.reference_key = $0 AND l.id != $1 AND l.ms > 0 AND l.verdict IN ('Valid','Invalid')
+            ORDER BY CASE WHEN l.verdict = 'Valid' THEN 0 ELSE 1 END, l.ms ASC, l.end_ms DESC
+            LIMIT 30
+            """, run.Info.ReferenceKey, lap.Id);
+        using var r = cmd.ExecuteReader();
+        List<LapPeer> list = [];
+        int? bestValid = null;
+        while (r.Read())
+        {
+            var verdict = Enum.TryParse<Verdict>(r.GetString(5), out var v) ? v : Verdict.Pending;
+            int ms = r.GetInt32(4);
+            bool isBest = verdict == Verdict.Valid && (bestValid == null || ms == bestValid);
+            if (isBest) bestValid = ms;
+            list.Add(new(r.GetString(0), r.GetString(1), r.GetInt32(2), r.GetInt64(3), ms, verdict,
+                r.GetString(1) == lap.RunId, isBest));
+        }
+        return list;
+    }
+
+    public List<ProgressionPoint> Progression(string? date = null, string? game = null, string? car = null, string? track = null)
+    {
+        using var db = Open();
+        using var cmd = Command(db, null, """
+            SELECT l.id, l.session_id, l.number, l.end_ms, l.ms, l.verdict, s.game, s.car, s.track, s.layout
+            FROM laps l JOIN sessions s ON s.id = l.session_id
+            WHERE l.ms > 0 AND l.verdict IN ('Valid','Invalid')
+              AND ($0 IS NULL OR l.day = $0)
+              AND ($1 IS NULL OR s.game = $1)
+              AND ($2 IS NULL OR s.car = $2)
+              AND ($3 IS NULL OR s.track = $3)
+            ORDER BY l.end_ms DESC
+            LIMIT 300
+            """, date, game, car, track);
+        using var r = cmd.ExecuteReader();
+        List<ProgressionPoint> list = [];
+        while (r.Read())
+        {
+            var verdict = Enum.TryParse<Verdict>(r.GetString(5), out var v) ? v : Verdict.Pending;
+            list.Add(new(r.GetString(0), r.GetString(1), r.GetInt32(2), r.GetInt64(3), r.GetInt32(4), verdict,
+                r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7),
+                r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9)));
+        }
+        list.Reverse();
+        return list;
+    }
+
     public List<ChunkIndex> Chunks(string id)
     {
         using var db = Open();

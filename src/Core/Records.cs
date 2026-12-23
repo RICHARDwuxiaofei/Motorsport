@@ -8,6 +8,10 @@ public sealed record Lap(string Id, string RunId, int Number, long StartMs, long
     Verdict Verdict, string Reason, int?[] Sectors, int? DeltaMs, bool Credited, long FromFrame, long ToFrame,
     bool FullLap = false);
 public sealed record LapEvent(long UtcMs, string Kind, int Lap, string? Detail = null);
+public sealed record LapPeer(string Id, string RunId, int Number, long EndMs, int TimeMs, Verdict Verdict,
+    bool SameSession, bool IsBest);
+public sealed record ProgressionPoint(string Id, string RunId, int Number, long EndMs, int TimeMs, Verdict Verdict,
+    string Game, string? Car, string? Track, string? Layout);
 public sealed record RoutePoint(double X, double Z, double? Progress, int? Sector);
 public sealed record Route(RoutePoint[] Points, bool Complete, bool Open);
 public sealed record TimedFrame(long Sequence, int Lap, Snapshot Raw, Sample Sample);

@@ -45,8 +45,14 @@ internal static class Program
         if (args.Length >= 1 && args[0] == "--dashboard")
         {
             int port = args.Length >= 2 && int.TryParse(args[1], out int p) ? p : 5279;
+            string root = ConfigStore.FindRepoRoot();
+            var prefs = ConfigStore.LoadPrefs(root);
             var dashApp = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-            dashApp.Run(new NativeDashboardWindow(port));
+            dashApp.Run(new NativeDashboardWindow(port, initialPrefs: prefs, updatePrefs: fn =>
+            {
+                prefs = fn(prefs);
+                try { ConfigStore.SavePrefs(root, prefs); } catch { }
+            }));
             return 0;
         }
 

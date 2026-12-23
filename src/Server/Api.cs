@@ -101,10 +101,16 @@ internal static partial class Api
 
         app.MapGet("/api/history", (Journal j, string? date, string? game, string? car, string? track) =>
             Json(j.History(date, game, car, track)));
+        app.MapGet("/api/history/progression", (Journal j, string? date, string? game, string? car, string? track) =>
+            Json(j.Progression(date, game, car, track)));
         app.MapGet("/api/sessions/{id}", (string id, Journal j) => j.Session(id) is { } run
             ? Json(new { run, laps = j.Laps(id), events = j.Events(id), chunks = j.Chunks(id).Count }) : Results.NotFound());
-        app.MapGet("/api/laps/{id}", (string id, Journal j) => j.FindLap(id) is { } lap
-            ? Json(new { lap, run = j.Session(lap.RunId) }) : Results.NotFound());
+        app.MapGet("/api/laps/{id}", (string id, Journal j) =>
+        {
+            if (j.FindLap(id) is not { } lap) return Results.NotFound();
+            var run = j.Session(lap.RunId);
+            return Json(new { lap, run, peers = j.PeerLaps(lap, run) });
+        });
         app.MapGet("/api/sessions/{id}/trace", (string id, Archive a, CancellationToken ct) => a.Trace(id, null, ct));
         app.MapGet("/api/laps/{id}/trace", (string id, Archive a, Journal j, CancellationToken ct) =>
             j.FindLap(id) is { } lap ? a.Trace(lap.RunId, lap, ct) : Results.NotFound());

@@ -26,8 +26,12 @@ function plotData(points: TraceRow[], offset: number) {
   return [x, ...y] as uPlot.AlignedData
 }
 
-export function Curve({ t = normal, history }: { t?: Tile; history?: TraceRow[] }) {
+export function Curve({ t = normal, history, onHover }: {
+  t?: Tile; history?: TraceRow[]; onHover?: (row: TraceRow | undefined) => void
+}) {
   const host = useRef<HTMLDivElement>(null)
+  const hoverRef = useRef(onHover)
+  hoverRef.current = onHover
   const [point, setPoint] = useState<TraceRow>()
   const imperial = useImperial(t)
   const showSpeed = shown(t, 'speed')
@@ -78,7 +82,14 @@ export function Curve({ t = normal, history }: { t?: Tile; history?: TraceRow[] 
           values: (_u, values) => values.map(v => String(Math.round(imperial ? v * .621371 : v)))
         }
       ],
-      hooks: history ? { setCursor: [u => setPoint(history[u.cursor.idx ?? -1] ?? history.at(-1))] } : {}
+      hooks: history ? {
+        setCursor: [u => {
+          const idx = u.cursor.idx
+          const row = idx != null ? history[idx] : undefined
+          setPoint(row ?? history.at(-1))
+          hoverRef.current?.(row)
+        }]
+      } : {}
     }
     const chart = new uPlot(options, plotData(history ?? [], 0), el)
     const resize = new ResizeObserver(() => {

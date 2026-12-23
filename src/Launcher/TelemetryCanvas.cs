@@ -121,11 +121,13 @@ internal sealed class TelemetryCurveCanvas : FrameworkElement
 
     private TraceSample[] samples = [];
     private double latestSec;
+    private bool imperial;
 
-    public void Update(List<TraceSample> trace, double latest)
+    public void Update(List<TraceSample> trace, double latest, bool useImperial = false)
     {
         samples = trace.Count == 0 ? [] : trace.ToArray();
         latestSec = latest;
+        imperial = useImperial;
         InvalidateVisual();
     }
 
@@ -140,7 +142,9 @@ internal sealed class TelemetryCurveCanvas : FrameworkElement
         double pw = Math.Max(10, right - left);
         double ph = Math.Max(10, bottom - top);
 
-        // Horizontal percentage & speed grid (0%, 25%, 50%, 75%, 100% | 0..320 km/h)
+        // Horizontal percentage & speed grid (0%, 25%, 50%, 75%, 100% | 0..320 km/h or 0..200 mph)
+        double maxSpeed = imperial ? 200.0 : 320.0;
+        double speedFactor = imperial ? 0.62137119 : 1.0;
         for (int i = 0; i <= 4; i++)
         {
             double frac = i / 4.0;
@@ -149,7 +153,7 @@ internal sealed class TelemetryCurveCanvas : FrameworkElement
             var pctTxt = new FormattedText($"{(int)(frac * 100)}%", CultureInfo.InvariantCulture,
                 FlowDirection.LeftToRight, MonoFace, 10, Palette.Mute, 1.0);
             dc.DrawText(pctTxt, new Point(4, y - pctTxt.Height / 2));
-            var spdTxt = new FormattedText($"{(int)(frac * 320)}", CultureInfo.InvariantCulture,
+            var spdTxt = new FormattedText($"{(int)(frac * maxSpeed)}", CultureInfo.InvariantCulture,
                 FlowDirection.LeftToRight, MonoFace, 10, Palette.Blue, 1.0);
             dc.DrawText(spdTxt, new Point(right + 6, y - spdTxt.Height / 2));
         }
@@ -172,7 +176,7 @@ internal sealed class TelemetryCurveCanvas : FrameworkElement
         maxSteer = Math.Min(540.0, Math.Ceiling(maxSteer / 45.0) * 45.0);
 
         DrawSeries(dc, SteerPen, left, top, pw, ph, tStart, windowSec, s => s.Steer is { } st ? 0.5 + Math.Clamp(st / maxSteer, -1.0, 1.0) * 0.48 : null);
-        DrawSeries(dc, SpeedPen, left, top, pw, ph, tStart, windowSec, s => s.Speed is { } v ? Math.Clamp(v / 320.0, 0.0, 1.0) : null);
+        DrawSeries(dc, SpeedPen, left, top, pw, ph, tStart, windowSec, s => s.Speed is { } v ? Math.Clamp((v * speedFactor) / maxSpeed, 0.0, 1.0) : null);
         DrawSeries(dc, BrakePen, left, top, pw, ph, tStart, windowSec, s => s.Brake is { } b ? Math.Clamp(b, 0.0, 1.0) : null);
         DrawSeries(dc, ThrottlePen, left, top, pw, ph, tStart, windowSec, s => s.Throttle is { } t ? Math.Clamp(t, 0.0, 1.0) : null);
     }
